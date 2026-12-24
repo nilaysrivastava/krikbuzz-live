@@ -28,6 +28,8 @@ This describes what is built today. It grows with each step.
 - **`teams`, `players`**: all invented, so an AI model cannot mix in real-world statistics.
 - **`matches`**: one row per match, with `last_seq` and the over being bowled.
 - **`balls`**: one row per ball, keyed by `(match_id, seq)`.
+- **`predictions`**: one row per fan per over, which starts open and ends scored or void.
+- **`chat_messages`**: only messages that passed moderation.
 
 The database enforces the rules it can: unique emails, unique sequence numbers, valid run and wicket combinations, and links to real players.
 
@@ -67,6 +69,24 @@ Only one copy bowls. It holds a Postgres advisory lock, which belongs to its dat
 
 Messages wait in memory for fans who read slowly. Past 2 MB the fan is disconnected, and gets everything they missed when they reconnect.
 
+### Predictions lock at the exact ball
+
+A prediction is stored by one SQL statement that also checks the over has not started. It takes a shared lock on the match row, which conflicts with the lock used to bowl. So a prediction and the first ball of its over can never overlap: whichever comes second waits, then sees the result of the first. A unique constraint allows one prediction per fan per over, however many requests arrive together.
+
+### Scoring can be repeated safely
+
+When an over ends, the leader scores every open prediction up to that point. Each over is one statement that touches only open rows, so doing it twice changes nothing. If the leader crashes first, the next over's scoring picks up what was missed. An over that is never bowled, because the innings ended early, is void.
+
+The leaderboard is added up from scored predictions on every read. A stored running total would be faster, but it is the kind of number that drifts after a retry.
+
+### Chat: count first, then judge
+
+A message uses up the sender's allowance the moment it arrives, before moderation. If moderation came first and took a second or two, six quick messages would be spread over more than ten seconds and the limit would never trigger. The count is kept in Redis by a script that runs as one step, so two servers cannot both allow the fifth message.
+
+Rules then block abuse in English and Hindi, including common disguises. They look at who an insult is aimed at, so "stupid shot" is allowed and "you are stupid" is not.
+
+Chat and balls do not wait for each other. A new message locks its match row very lightly, and the simulator uses a lock that allows it.
+
 ### Sessions instead of JWTs
 
 Every request has to check the user's current role in the database anyway, because a role inside a token stays valid after it is taken away. With that lookup needed, a JWT saves nothing, and a session can also be ended at once. The cost is one indexed query per signed-in request.
@@ -103,6 +123,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Engine:** 400 simulated matches are recounted separately from their balls and compared with the scorecard. The rules were also broken on purpose, one at a time, to confirm that a test fails each time.
 - **Contract:** the real server against a real Postgres, including 10 signups for one email at once, 25 servers bowling at once, and a database failure halfway through a ball.
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
+- **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
 

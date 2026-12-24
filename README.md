@@ -38,43 +38,51 @@ The admin login is public so that judges can use it. It can start a match and ch
 
 ## Feature status
 
-|       | Feature                              | Status               |
-| ----- | ------------------------------------ | -------------------- |
-| M1    | Sign up, log in, fan and admin roles | Done                 |
-| M2    | Sequenced ball feed and scorecard    | API done, UI to come |
-| M3    | WebSocket feed with replay           | Done                 |
-| M4    | Predictions and leaderboard          | To do                |
-| M5    | Fan chat                             | To do                |
-| M6    | AI commentary and Ask the match      | To do                |
-| M7    | Mobile UI                            | To do                |
-| G1    | Two instances with Redis             | Done                 |
-| G2    | Innings summary                      | To do                |
-| Bonus | Offline scorecard, voice, push       | To do                |
+|       | Feature                              | Status                                                                  |
+| ----- | ------------------------------------ | ----------------------------------------------------------------------- |
+| M1    | Sign up, log in, fan and admin roles | Done                                                                    |
+| M2    | Sequenced ball feed and scorecard    | API done, UI to come                                                    |
+| M3    | WebSocket feed with replay           | Done                                                                    |
+| M4    | Predictions and leaderboard          | API done, UI to come                                                    |
+| M5    | Fan chat                             | API, rate limit and rule-based moderation done. AI check and UI to come |
+| M6    | AI commentary and Ask the match      | To do                                                                   |
+| M7    | Mobile UI                            | To do                                                                   |
+| G1    | Two instances with Redis             | Done                                                                    |
+| G2    | Innings summary                      | To do                                                                   |
+| Bonus | Offline scorecard, voice, push       | To do                                                                   |
 
 ## API so far
 
-| Endpoint                                 | Who       | Notes                                                            |
-| ---------------------------------------- | --------- | ---------------------------------------------------------------- |
-| `GET /api/health`                        | Anyone    | `{ "status": "ok" }`                                             |
-| `GET /api/ready`                         | Anyone    | 503 if the database is down or the demo has stalled              |
-| `POST /api/auth/signup`                  | Anyone    | `{ email, password, name }`                                      |
-| `POST /api/auth/login`                   | Anyone    | `{ email, password }`                                            |
-| `GET /api/auth/me`                       | Signed in | The current user                                                 |
-| `POST /api/auth/logout`                  | Signed in | Ends this session                                                |
-| `GET /api/matches`                       | Anyone    | All matches with scores                                          |
-| `GET /api/matches/:id`                   | Anyone    | Full scorecard                                                   |
-| `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                           |
-| `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball |
+| Endpoint                                 | Who       | Notes                                                               |
+| ---------------------------------------- | --------- | ------------------------------------------------------------------- |
+| `GET /api/health`                        | Anyone    | `{ "status": "ok" }`                                                |
+| `GET /api/ready`                         | Anyone    | 503 if the database is down or the demo has stalled                 |
+| `POST /api/auth/signup`                  | Anyone    | `{ email, password, name }`                                         |
+| `POST /api/auth/login`                   | Anyone    | `{ email, password }`                                               |
+| `GET /api/auth/me`                       | Signed in | The current user                                                    |
+| `POST /api/auth/logout`                  | Signed in | Ends this session                                                   |
+| `GET /api/matches`                       | Anyone    | All matches with scores                                             |
+| `GET /api/matches/:id`                   | Anyone    | Full scorecard                                                      |
+| `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                              |
+| `POST /api/matches/:id/predictions`      | Signed in | `{ innings, over, bucket }`, where bucket is `0-5`, `6-10` or `11+` |
+| `GET /api/matches/:id/predictions`       | Signed in | Your own predictions and points                                     |
+| `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only      |
+| `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds   |
+| `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones               |
+| `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball    |
 
 ## Live feed
 
 Connect to `/ws?matchId=demo&since=<seq>`. Every message is JSON with a `type`:
 
-| Type    | Meaning                                                                                 |
-| ------- | --------------------------------------------------------------------------------------- |
-| `ball`  | One delivery, the same shape as in the REST API                                         |
-| `hello` | Sent once on connecting. `lastSeq` is the newest ball, `from` is where your feed starts |
-| `gap`   | Balls `from` to `to` are too old to replay                                              |
+| Type          | Meaning                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `ball`        | One delivery, the same shape as in the REST API                                         |
+| `hello`       | Sent once on connecting. `lastSeq` is the newest ball, `from` is where your feed starts |
+| `gap`         | Balls `from` to `to` are too old to replay                                              |
+| `over`        | An over ended. `runs` is its total and `bucket` the right answer                        |
+| `leaderboard` | The new top 10, after predictions are scored                                            |
+| `chat`        | A chat message                                                                          |
 
 `since` is the last `seq` you have. Use 0 for the current match from its first ball, or leave it out for new balls only. If the connection closes, reconnect with your last `seq`.
 
@@ -96,6 +104,7 @@ docker compose -f deploy/compose.yml up --build
 ## Things worth knowing
 
 - `over` counts completed overs, so ball `2.4` has `over: 2`.
+- `nextOver` in the scorecard is the next over that can be predicted. A prediction for an over that has started gets 409.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
 - Balls are kept for 2 hours. If some of the balls asked for are gone, `complete` is `false`.
 
@@ -108,5 +117,7 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 23 to 24 Dec | Analysed the brief, compared hosting options and drafted the build plan                |
 | 24 Dec       | Wrote the scoring engine, simulator, database schema, login, match API and their tests |
 | 24 Dec       | Wrote the live feed, leader hand-over, load test and container setup                   |
+| 24 Dec       | Wrote the AWS setup and release scripts, and deployed the app                          |
+| 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat               |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

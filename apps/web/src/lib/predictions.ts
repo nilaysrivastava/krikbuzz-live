@@ -2,7 +2,7 @@ import type { Bucket } from '@krikbuzz/engine';
 import { create } from 'zustand';
 import type { PredictionRow, Standing } from '../../../server/src/predictions/store.ts';
 import { api, messageOf } from './api.ts';
-import { onLive } from './live.ts';
+import { onLive, onReturn } from './live.ts';
 import { useSession } from './session.ts';
 
 export type Scope = 'all' | 'match';
@@ -76,6 +76,11 @@ onLive('leaderboard', () => {
   const { loadBoard, loadMine } = usePredictions.getState();
   void loadBoard();
   if (waitingFor()) void loadMine().catch(() => {});
+});
+onReturn(() => {
+  const { loadBoard, loadMine } = usePredictions.getState();
+  void loadBoard();
+  void loadMine().catch(() => {});
 });
 useSession.subscribe((now, before) => {
   if (now.user?.id !== before.user?.id)

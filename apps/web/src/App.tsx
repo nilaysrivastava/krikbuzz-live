@@ -2,6 +2,7 @@ import { ClipboardList, MessageCircle, Radio, Target } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
+import { AlertButton } from './components/AlertButton';
 import { Announcer } from './components/Announcer';
 import { Chat } from './components/Chat';
 import { Crease } from './components/Crease';
@@ -9,6 +10,7 @@ import { Feed } from './components/Feed';
 import { Header } from './components/Header';
 import { Leaderboard } from './components/Leaderboard';
 import { LoginDialog } from './components/LoginDialog';
+import { OfflineNotice } from './components/OfflineNotice';
 import { OverStrip } from './components/OverStrip';
 import { Predict } from './components/Predict';
 import { Scorecard } from './components/Scorecard';
@@ -47,6 +49,7 @@ export function App() {
             <Notice onRetry={() => void load()}>{error}</Notice>
           </div>
         )}
+        <OfflineNotice />
         {/* With nothing to show, the message above stands alone. */}
         {(view || !error) && (
           <>
@@ -79,7 +82,10 @@ export function App() {
             </div>
             <div className="lg:order-1">
               <Panel on={['live']} tab={tab} label="Ball by ball">
-                <h2 className="mb-1 text-lg font-extrabold">Ball by ball</h2>
+                <div className="mb-1 flex min-h-11 items-center justify-between gap-3">
+                  <h2 className="text-lg font-extrabold">Ball by ball</h2>
+                  <AlertButton />
+                </div>
                 <Feed />
               </Panel>
             </div>

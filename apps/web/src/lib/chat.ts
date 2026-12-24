@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ChatMessage } from '../../../server/src/chat/store.ts';
 import { api, messageOf } from './api.ts';
-import { onLive, useLive } from './live.ts';
+import { onLive, onReturn } from './live.ts';
 
 const KEEP = 200;
 
@@ -39,7 +39,5 @@ export const useChat = create<ChatStore>()((set, get) => ({
 onLive('chat', (message) => {
   useChat.setState(({ messages }) => ({ messages: merge(messages ?? [], [message]) }));
 });
-// Chat is not replayed like balls are, so fetch what was said while we were away.
-useLive.subscribe((now, before) => {
-  if (now.status === 'live' && before.status === 'reconnecting') void useChat.getState().load();
-});
+// What was said while we were away.
+onReturn(() => void useChat.getState().load());

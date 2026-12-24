@@ -31,6 +31,7 @@ This describes what is built today. It grows with each step.
 - **`balls`**: one row per ball, keyed by `(match_id, seq)`.
 - **`predictions`**: one row per fan per over, which starts open and ends scored or void.
 - **`chat_messages`**: only messages that passed moderation.
+- **`wicket_alerts`**: one row per device that asked for alerts, for one match.
 
 The database enforces the rules it can: unique emails, unique sequence numbers, valid run and wicket combinations, and links to real players.
 
@@ -100,6 +101,24 @@ A ball arrives before its shot has been drawn, so the numbers change only when t
 
 A ball's `shot` holds an angle and a distance, chosen by the simulator. The page turns those into a path through the air and draws it with a small perspective camera. One canvas costs far less than hundreds of moving elements. It holds 60 frames a second with the processor slowed to a quarter of a laptop's speed.
 
+### Offline, the page saves balls and not the scorecard
+
+A service worker keeps a copy of the page and the files it names. The page itself saves the balls of the current match every ten seconds, and at once when the connection drops. Opened offline, it works the scorecard out again from those balls, so a damaged copy gives no score instead of a wrong one.
+
+- The API is never cached, so an old score cannot pass for a live one. The page says it is offline and gives the time of the last ball.
+- The page is fetched from the network first and from the copy second, so fans get a new release on their next visit.
+- A new copy replaces the old one only after every file has arrived.
+- When the match on the device is still being played, only the missing balls are downloaded.
+
+### Wicket alerts run beside the match
+
+After a wicket is saved, the server that bowled it sends the alerts. Each ball is saved by exactly one server, so nobody is told twice. A slow push service cannot delay a ball, because nothing waits for it.
+
+- **They last for one match.** A wicket falls about every 50 seconds and the demo never ends. Fans get a confirmation, each wicket, then the result.
+- **They are not stored for retry.** If the server stops while sending, some fans miss that wicket. Late news of a wicket is worse than none, so the push service also drops it after two minutes.
+- **The address is checked.** A browser gives us a web address to call. We accept only the push services of the main browsers, so nobody can make our server call an address inside its own network.
+- **The signing key comes from the server's one secret**, using HKDF with its own label. Every copy has the same key, and there is no second secret to look after.
+
 ### Page and API share one address
 
 The server hands out the built page, so there is no CORS to get wrong. The security policy allows scripts only from our own server. A script smuggled into a name or a chat message could not run, so it could not take a login token.
@@ -133,6 +152,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Balls are kept for 2 hours.** The demo produces about 34,500 a day. A fan who is away longer is told the replay is incomplete.
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
 - **If Redis is down, rate limits are off.** The alternative is refusing every fan.
+- **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
 - **One machine.** Two copies of the app survive a crash or an update, but not the loss of the machine itself.
 
 ## How it is tested
@@ -142,6 +162,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
+- **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
 

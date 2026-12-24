@@ -51,7 +51,9 @@ The admin login is public so that judges can use it. Open the menu under the adm
 | M7    | Mobile UI                            | Done                                                              |
 | G1    | Two instances with Redis             | Done                                                              |
 | G2    | Innings summary                      | To do                                                             |
-| Bonus | Offline scorecard, voice, push       | To do                                                             |
+| Bonus | Offline scorecard                    | Done                                                              |
+| Bonus | Push alerts for wickets              | Done                                                              |
+| Bonus | Voice for Ask the match              | To do                                                             |
 
 ## API so far
 
@@ -71,6 +73,9 @@ The admin login is public so that judges can use it. Open the menu under the adm
 | `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only      |
 | `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds   |
 | `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones               |
+| `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts            |
+| `POST /api/matches/:id/alerts`           | Signed in | Wicket alerts for this device, until the match ends                 |
+| `DELETE /api/matches/:id/alerts`         | Signed in | `{ endpoint }`. Stops alerts on that device                         |
 | `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball    |
 
 ## Live feed
@@ -110,6 +115,11 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 - Works from 320 px wide up to large screens, and with a keyboard alone.
 - Screen readers hear one line per over, and wickets as they fall, instead of every ball.
 - Respects the "reduce motion" setting.
+- Installs as an app from the browser's menu.
+
+**Try it offline:** open the page once, turn on aeroplane mode and open it again. You get the last scorecard, with the time it was saved.
+
+**Try the alerts:** sign in and press **Wicket alerts** above the ball-by-ball list. Close the page and wait for a wicket, or have the admin ask for one. Alerts stop when the match ends, because the demo never does. On an iPhone, first add the page to your Home Screen. Apple allows alerts only for installed apps.
 
 ## Things worth knowing
 
@@ -130,5 +140,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Wrote the AWS setup and release scripts, and deployed the app                          |
 | 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat               |
 | 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                    |
+| 24 Dec       | Wrote offline support and push alerts                                                  |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

@@ -7,9 +7,22 @@
     <meta name="description" content="Live cricket, ball by ball. Watch every shot land, predict the next over and talk to other fans." />
     <title>Krikbuzz Live</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The two fonts on the first screen, fetched early so that the score does not change shape. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="../../node_modules/@fontsource-variable/sofia-sans/files/sofia-sans-latin-wght-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="../../node_modules/@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the scripts arrive, then replaced by the app. -->
+      <header class="flex items-center gap-3 px-4 pt-[max(21px,env(safe-area-inset-top))] lg:px-8">
+        <h1 class="numerals text-[25px] font-extrabold lg:text-3xl">Krikbuzz Live</h1>
+      </header>
+      <p role="status" class="mt-[30svh] animate-pulse text-center text-lg text-mute">
+        Walking out to the middle…
+      </p>
+    </div>
     <noscript>Krikbuzz Live needs JavaScript to show the match.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

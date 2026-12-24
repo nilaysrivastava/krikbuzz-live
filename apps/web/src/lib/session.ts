@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { User } from '../../../server/src/auth/sessions.ts';
 import { ApiError, api, hasToken, setToken, whenSessionExpires } from './api.ts';
+import { onReturn } from './live.ts';
 
 interface SessionStore {
   user: User | null;
@@ -56,6 +57,10 @@ export const useSession = create<SessionStore>()((set, get) => ({
   },
 }));
 
+// If the page was opened offline, we could not check who is signed in until now.
+onReturn(() => {
+  if (!useSession.getState().user) void useSession.getState().restore();
+});
 whenSessionExpires(() => {
   setToken(null);
   useSession.setState({ user: null });

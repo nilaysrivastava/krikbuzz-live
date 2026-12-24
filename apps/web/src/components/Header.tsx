@@ -8,7 +8,12 @@ import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 
-const STATUS = { connecting: 'Connecting', live: 'Live', reconnecting: 'Reconnecting' };
+const STATUS = {
+  connecting: 'Connecting',
+  live: 'Live',
+  reconnecting: 'Reconnecting',
+  offline: 'Offline',
+};
 
 export function Header() {
   const status = useLive((live) => live.status);
@@ -26,7 +31,8 @@ export function Header() {
           aria-hidden="true"
           className={cn(
             'size-2 rounded-full',
-            status === 'live' ? 'bg-out' : 'animate-pulse bg-mute',
+            status === 'live' ? 'bg-out' : 'bg-mute',
+            status !== 'live' && status !== 'offline' && 'animate-pulse',
           )}
         />
         {STATUS[status]}

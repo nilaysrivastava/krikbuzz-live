@@ -10,6 +10,7 @@ import { expect, test } from 'vitest';
 import type { BallRow } from '../../server/src/matches/store.ts';
 import { ballView } from '../../server/src/matches/views.ts';
 import { addBall, type Ball, hasClosed, type MatchView } from '../src/lib/match.ts';
+import { rebuild } from '../src/lib/saved.ts';
 
 /** Balls exactly as the server would send them, for two matches in a row. */
 function serverBalls(): Ball[] {
@@ -110,4 +111,18 @@ test('an over closes on the page with the same ball that closes it on the server
     shown = newest;
   }
   expect(closed).toBeGreaterThan(60);
+});
+
+test('a saved match gives the same scorecard, and a damaged one gives none', () => {
+  const view = follow(balls.slice(0, 100)) as MatchView;
+  const saved = () => JSON.parse(JSON.stringify({ oversPerInnings: 20, balls: view.balls }));
+  expect(rebuild(saved())).toEqual(view);
+
+  const missing = saved();
+  missing.balls.splice(40, 1);
+  expect(rebuild(missing)).toBeNull();
+  const changed = saved();
+  changed.balls[40].runsBat += 1;
+  expect(rebuild(changed)).toBeNull();
+  expect(rebuild({ oversPerInnings: 20, balls: [] })).toBeNull();
 });

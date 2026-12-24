@@ -3,6 +3,8 @@ import { useLive } from '@/lib/live';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/ui/states';
 
+const count = (n = 0, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`;
+
 /** Who is batting and bowling right now. */
 export function Crease() {
   const view = useLive((live) => live.view);
@@ -18,7 +20,7 @@ export function Crease() {
         return (
           <Row key={id} name={playerById(id).name} strong={index === 0}>
             <span className="sr-only">
-              {`${line?.runs ?? 0} runs from ${line?.balls ?? 0} balls${index === 0 ? ', facing' : ''}`}
+              {`${count(line?.runs, 'run')} from ${count(line?.balls, 'ball')}${index === 0 ? ', facing' : ''}`}
             </span>
             <b aria-hidden="true" className="numerals text-[28px] text-ink">
               {line?.runs ?? 0}
@@ -32,7 +34,7 @@ export function Crease() {
       {bowlerId && bowler && (
         <Row name={playerById(bowlerId).name}>
           <span className="sr-only">
-            {`${bowler.wickets} ${bowler.wickets === 1 ? 'wicket' : 'wickets'} for ${bowler.runs} runs in ${formatOvers(bowler.legalBalls)} overs`}
+            {`${count(bowler.wickets, 'wicket')} for ${count(bowler.runs, 'run')} in ${formatOvers(bowler.legalBalls)} overs`}
           </span>
           <b
             aria-hidden="true"

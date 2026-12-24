@@ -1,4 +1,4 @@
-export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting';
+export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 interface Options {
   matchId: string;
@@ -12,6 +12,8 @@ interface Options {
 /** Balls come every 2.5 s, so this much silence means the connection has died without saying so. */
 const SILENCE_MS = 9_000;
 const LONGEST_WAIT_MS = 10_000;
+/** A release or a weak signal costs a try or two. After this many, tell the fan. */
+const OFFLINE_AFTER = 3;
 
 /** Keeps one WebSocket open, however often the network drops. */
 export class LiveConnection {
@@ -28,12 +30,17 @@ export class LiveConnection {
   }
 
   start(): void {
+    if (!this.stopped) {
+      this.now();
+      return;
+    }
     this.stopped = false;
     this.watch = setInterval(() => {
       const open = this.socket?.readyState === WebSocket.OPEN;
       if (open && Date.now() - this.lastHeard > SILENCE_MS) this.reconnect();
     }, 2_000);
     window.addEventListener('online', this.now);
+    window.addEventListener('offline', this.lost);
     document.addEventListener('visibilitychange', this.now);
     this.connect();
   }
@@ -43,6 +50,7 @@ export class LiveConnection {
     clearTimeout(this.retry);
     clearInterval(this.watch);
     window.removeEventListener('online', this.now);
+    window.removeEventListener('offline', this.lost);
     document.removeEventListener('visibilitychange', this.now);
     this.drop();
   }
@@ -61,9 +69,16 @@ export class LiveConnection {
     this.connect();
   };
 
+  /** The device says the network has gone, which is sooner than the socket would notice. */
+  private readonly lost = (): void => this.reconnect();
+
+  private trouble(): ConnectionStatus {
+    return this.attempts >= OFFLINE_AFTER || !navigator.onLine ? 'offline' : 'reconnecting';
+  }
+
   private connect(): void {
     const { matchId, since, onMessage, onStatus } = this.options;
-    onStatus(this.attempts === 0 ? 'connecting' : 'reconnecting');
+    onStatus(this.attempts === 0 && navigator.onLine ? 'connecting' : this.trouble());
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const query = new URLSearchParams({ matchId, since: String(since()) });
     const socket = new WebSocket(`${scheme}://${location.host}/ws?${query}`);
@@ -91,7 +106,7 @@ export class LiveConnection {
   private later(): void {
     if (this.stopped) return;
     this.attempts += 1;
-    this.options.onStatus('reconnecting');
+    this.options.onStatus(this.trouble());
     const longest = Math.min(LONGEST_WAIT_MS, 400 * 2 ** (this.attempts - 1));
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.connect(), longest * (0.5 + Math.random() / 2));

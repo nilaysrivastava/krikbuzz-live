@@ -26,6 +26,7 @@ html {
   background: var(--color-deep);
 }
 body {
+  min-height: 100svh;
   background: var(--color-night);
   color: var(--color-ink);
   font-family: var(--font-sans);

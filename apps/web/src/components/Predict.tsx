@@ -21,6 +21,7 @@ const pretty = (bucket: string) => bucket.replace('-', '–');
 export function Predict() {
   const view = useLive((live) => live.view);
   const newest = useLive((live) => live.newest);
+  const offline = useLive((live) => live.status === 'offline');
   const { mine, predict, settled } = usePredictions();
   const withLogin = useSession((session) => session.withLogin);
   const [sending, setSending] = useState<Bucket | null>(null);
@@ -67,13 +68,15 @@ export function Predict() {
           : 'That is the last over'}
       </h2>
       <p className="mb-3 text-mute">
-        {!next
-          ? 'Predictions open again when the next match starts.'
-          : closed
-            ? 'Closed.'
-            : betweenOvers
-              ? 'Closing now.'
-              : `Closes in ${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'}. 10 points if right, 3 if one away.`}
+        {offline
+          ? 'You can predict again once you are back online.'
+          : !next
+            ? 'Predictions open again when the next match starts.'
+            : closed
+              ? 'Closed.'
+              : betweenOvers
+                ? 'Closing now.'
+                : `Closes in ${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'}. 10 points if right, 3 if one away.`}
       </p>
       {/* biome-ignore lint/a11y/useSemanticElements: buttons that act at once, not a form fieldset */}
       <div role="group" aria-label="Runs in the next over" className="grid grid-cols-3 gap-2.5">
@@ -82,12 +85,12 @@ export function Predict() {
             key={bucket}
             type="button"
             aria-pressed={picked === bucket}
-            disabled={!next || closed || (picked !== undefined && picked !== null)}
+            disabled={!next || closed || offline || (picked !== undefined && picked !== null)}
             onClick={() => choose(bucket)}
             className={cn(
               'relative rounded-2xl border-2 border-line bg-deep px-1 pt-3.5 pb-3 transition enabled:hover:border-team enabled:active:scale-95',
               picked === bucket && 'border-team bg-team text-on-light',
-              ((picked && picked !== bucket) || !next || closed) && 'opacity-45',
+              ((picked && picked !== bucket) || !next || closed || offline) && 'opacity-45',
             )}
           >
             <b className="numerals block text-[clamp(34px,10vw,44px)] font-extrabold whitespace-nowrap lg:text-[38px]">

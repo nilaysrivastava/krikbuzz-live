@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Krikbuzz Live. One private server behind CloudFront.
+
+# Fans reach CloudFront over HTTPS. CloudFront reaches the server through a private connection
+# inside AWS, so the server accepts nothing from the internet, not even SSH.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A public subnet, so the server can download updates.
+  CloudFrontPrefixListId:
+    Type: String
+    Description: ID of com.amazonaws.global.cloudfront.origin-facing in this Region.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Resources:
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Lets us open a shell and run commands through AWS instead of SSH.
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: read-own-settings
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/krikbuzz/*
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Krikbuzz server. Web traffic from CloudFront only.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: CloudFront
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Image
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      DisableApiTermination: true
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref ServerSecurityGroup]
+          # Used only for outgoing connections. The security group blocks everything incoming.
+          AssociatePublicIpAddress: true
+      MetadataOptions:
+        HttpTokens: required
+        # 2 lets the app containers use the server role, which Bedrock needs later.
+        HttpPutResponseHopLimit: 2
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: krikbuzz-live }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker git
+          install -d /usr/local/lib/docker/cli-plugins
+          for plugin in compose:v5.8.1 buildx:v0.39.1; do
+            name=${plugin%%:*}; version=${plugin##*:}
+            file=docker-$name-linux-aarch64
+            [ "$name" = buildx ] && file=buildx-$version.linux-arm64
+            curl -fsSL "https://github.com/docker/$name/releases/download/$version/$file" \
+              -o "/usr/local/lib/docker/cli-plugins/docker-$name"
+            chmod +x "/usr/local/lib/docker/cli-plugins/docker-$name"
+          done
+          systemctl enable --now docker
+          # Spare memory for building the app on a small machine.
+          dd if=/dev/zero of=/swapfile bs=1M count=1024
+          chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          git clone https://github.com/nilaysrivastava/krikbuzz-live.git /opt/krikbuzz
+
+  Origin:
+    Type: AWS::CloudFront::VpcOrigin
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: krikbuzz-live
+        Arn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}
+        HTTPPort: 80
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+
+  Site:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Krikbuzz Live
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # Includes edge locations in India.
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: server
+            DomainName: !GetAtt Server.PrivateDnsName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt Origin.Id
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: server
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          Compress: true
+          # AWS's ready-made policies: never cache, and pass everything on. WebSockets need both.
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+
+Outputs:
+  Url:
+    Value: !Sub https://${Site.DomainName}
+  ServerId:
+    Value: !Ref Server

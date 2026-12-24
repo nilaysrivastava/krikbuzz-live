@@ -20,7 +20,8 @@ for copy in app-b app-a; do
   docker compose up --detach --no-deps --wait "$copy"
 done
 docker compose up --detach --wait caddy
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+# Passed in directly: git replaces the file, and the running container still sees the one before.
+docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile
 
 # Keep recent versions for a quick way back, and clear the rest.
 docker image prune --all --force --filter until=72h > /dev/null

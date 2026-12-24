@@ -54,6 +54,8 @@ jobs:
             echo "FAN_PASSWORD=$(openssl rand -hex 8)"
           } > .env
           docker compose up --build --detach --wait --wait-timeout 180
+          # The same reload that a release does.
+          docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile
       # In a release, the two copies briefly hold different files. Take them from one copy, and a fan
       # must still get the page and its script every time.
       - name: The page opens even when one copy is missing its files

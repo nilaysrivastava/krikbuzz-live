@@ -2,13 +2,14 @@ import { Ai } from './ai/ai.ts';
 import { sendAlerts } from './alerts/live.ts';
 import { createPush } from './alerts/push.ts';
 import { buildApp } from './app.ts';
-import { deleteExpiredSessions } from './auth/sessions.ts';
 import { workWhileLeader } from './cluster/leader.ts';
 import { CommentaryWriter } from './commentary/writer.ts';
 import { loadConfig } from './config.ts';
 import { connect } from './db/client.ts';
+import { keepTidy } from './db/housekeeping.ts';
 import { migrate } from './db/migrate.ts';
 import { seed } from './db/seed.ts';
+import { DownloadLimit } from './limits.ts';
 import { LocalBus, RedisBus } from './live/bus.ts';
 import { Crowd } from './live/crowd.ts';
 import { Hub } from './live/hub.ts';
@@ -22,20 +23,23 @@ import { summariseInnings } from './summary/live.ts';
 const config = loadConfig();
 const log = createLogger(config);
 const sql = connect(config.DATABASE_URL);
+// The match has its own connections, so no flood of requests can make a ball wait for one.
+const matchSql = connect(config.DATABASE_URL, { max: 4 });
 const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, log) : new LocalBus();
 const push = createPush(config.SIM_SECRET, log);
 // No provider is connected yet, so every feature uses its version that needs no model.
 const ai = new Ai({ model: null, sql, log, dailyBudgetUsd: config.AI_DAILY_BUDGET_USD });
 const crowd = new Crowd(bus);
-const commentary = new CommentaryWriter({ ai, sql, bus, crowd, log });
-const app = await buildApp({ config, sql, bus, log, push, ai, crowd });
+const downloads = new DownloadLimit();
+const commentary = new CommentaryWriter({ ai, sql: matchSql, bus, crowd, log });
+const app = await buildApp({ config, sql, bus, log, push, ai, crowd, downloads });
 
 const applied = await migrate(sql);
 if (applied.length > 0) log.info({ applied }, 'Database updated');
 await seed(sql, config);
 
 const hub = new Hub({ sql, bus, log, crowd });
-acceptLiveConnections(app, hub, config.TRUST_PROXY_HOPS);
+acceptLiveConnections(app, hub, config.TRUST_PROXY_HOPS, downloads);
 await app.listen({ host: config.HOST, port: config.PORT });
 
 // Every server serves fans. Only the leader bowls.
@@ -45,18 +49,18 @@ const leading = workWhileLeader({
   log,
   signal: stopping.signal,
   work: async (signal) => {
-    await deleteExpiredSessions(sql).catch((err) => log.error({ err }, 'Cleanup failed'));
+    void keepTidy(sql, log, signal);
     await runSimulator(
       {
-        sql,
+        sql: matchSql,
         secret: config.SIM_SECRET,
         intervalMs: config.BALL_INTERVAL_MS,
         log,
         onBall: (played) => {
           bus.publish(JSON.stringify(ballView(played.ball)));
-          void finishOver(sql, bus, log, played);
-          void sendAlerts(sql, push, log, played);
-          void summariseInnings({ sql, bus, log, ai }, played);
+          void finishOver(matchSql, bus, log, played);
+          void sendAlerts(matchSql, push, log, played);
+          void summariseInnings({ sql: matchSql, bus, log, ai }, played);
           commentary.add(played.ball);
         },
       },
@@ -74,7 +78,7 @@ async function shutDown(signal: string): Promise<void> {
   hub.close();
   await app.close();
   await bus.close();
-  await sql.end({ timeout: 5 });
+  await Promise.all([sql.end({ timeout: 5 }), matchSql.end({ timeout: 5 })]);
 }
 process.once('SIGTERM', () => void shutDown('SIGTERM'));
 process.once('SIGINT', () => void shutDown('SIGINT'));

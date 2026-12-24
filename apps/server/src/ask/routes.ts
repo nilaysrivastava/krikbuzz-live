@@ -1,8 +1,10 @@
 import { currentInnings, formatOvers } from '@krikbuzz/engine';
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Ai } from '../ai/ai.ts';
 import type { Sql } from '../db/client.ts';
+import { SlidingWindow } from '../limits.ts';
 import { matchFrom } from '../matches/params.ts';
 import { ballsAfter, ScoreReader } from '../matches/store.ts';
 import { typedText } from '../words.ts';
@@ -11,8 +13,10 @@ import { answerTo } from './topics.ts';
 import { understand } from './understand.ts';
 
 const body = z.object({ question: typedText('Ask a question first') });
-/** Per address. Enough for a room full of testers. The model has its own limit, the daily budget. */
+/** Per address. Enough for a room full of testers. */
 const LIMIT = { max: 200, timeWindow: '1 minute' };
+/** Questions that need the model cost money, so nobody may use up the day's budget alone. */
+const MODEL_LIMIT = { max: 20, windowMs: 60_000 };
 
 const FUTURE =
   /\b(will|would|should|going to|gonna|predict\w*|chances?|probab\w*|likely|expect\w*|next (over|ball) (be|go))\b/i;
@@ -23,7 +27,13 @@ export const TRY_THESE = [
   'Who has most wickets?',
 ];
 
-export function registerAskRoute(app: FastifyInstance, sql: Sql, ai: Ai): void {
+export function registerAskRoute(
+  app: FastifyInstance,
+  sql: Sql,
+  ai: Ai,
+  redis: Redis | null,
+): void {
+  const modelLimit = new SlidingWindow({ redis, log: app.log, name: 'ask-model', ...MODEL_LIMIT });
   const scores = new ScoreReader(sql);
   const remembered: Remembered = new Map();
 
@@ -32,7 +42,8 @@ export function registerAskRoute(app: FastifyInstance, sql: Sql, ai: Ai): void {
   app.post('/api/matches/:id/ask', open, async (request) => {
     await matchFrom(sql, request.params); // A 404 before anything is spent.
     const { question } = body.parse(request.body);
-    const asked = understand(question) ?? (await routeByAi(ai, question, remembered));
+    const mayAskModel = async () => (await modelLimit.take(request.ip)) === 0;
+    const asked = understand(question) ?? (await routeByAi(ai, question, remembered, mayAskModel));
 
     // Read only now, so that the answer is up to date even if the model took a while.
     const match = await matchFrom(sql, request.params);

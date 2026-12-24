@@ -83,7 +83,7 @@ export async function settleOvers(
 
   const results: OverResult[] = [];
   for (const { run, innings, over } of waiting) {
-    // No index needed: a match keeps at most two hours of balls.
+    // No index needed: a match keeps at most an hour of balls.
     const [total] = await sql<{ runs: number | null }[]>`
       select sum(runs_bat + extra_runs)::int as runs from balls
       where match_id = ${matchId} and run_no = ${run} and innings = ${innings} and over_no = ${over}`;

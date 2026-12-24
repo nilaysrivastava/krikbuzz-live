@@ -1,8 +1,12 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { workWhileLeader } from '../src/cluster/leader.ts';
+import { DownloadLimit } from '../src/limits.ts';
 import { type Bus, LocalBus } from '../src/live/bus.ts';
-import { clientAddress } from '../src/live/upgrade.ts';
-import { createHarness, type Harness, type Json } from './harness.ts';
+import { Hub } from '../src/live/hub.ts';
+import { acceptLiveConnections, clientAddress } from '../src/live/upgrade.ts';
+import { buildApp, createHarness, type Harness, type Json } from './harness.ts';
 import { bowlLive, Fan, type LiveServer, startLiveServer } from './live.harness.ts';
 
 let h: Harness;
@@ -259,6 +263,76 @@ describe('when things break', () => {
     await own.stop();
     await fan.until(() => fan.closeCode !== null);
     expect(fan.closeCode).toBe(1012);
+  });
+});
+
+describe('misuse', () => {
+  test('a fan who sends a stream of messages is cut off, but a few are ignored', async () => {
+    const socket = new WebSocket(`${server.url}/ws?matchId=demo`);
+    await once(socket, 'open');
+    for (let i = 0; i < 20; i++) socket.send('hello?');
+    const fan = await Fan.watch(server);
+    const seq = await bowlLive(h, server.bus, 1);
+    await fan.reaches(seq);
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+    for (let i = 0; i < 100; i++) socket.send('x');
+    const [event] = await once(socket, 'close');
+    expect(event.code).toBe(1008);
+    await fan.leave();
+  });
+
+  test('a replay waits for the fan, instead of piling up in memory', async () => {
+    const first = (await bowlLive(h, server.bus, 200)) - 200;
+    const room = await server.hub.room('demo');
+    if (!room) throw new Error('No room');
+    const sent: string[] = [];
+    let arrived = () => {};
+    // Stands in for a connection that takes nothing until it is told to.
+    const client = {
+      open: true,
+      live: false,
+      send: (text: string) => sent.push(text),
+      sendAndWait: (text: string) => {
+        sent.push(text);
+        return new Promise<void>((resolve) => {
+          arrived = resolve;
+        });
+      },
+    };
+    const done = room.admit(client as never, first);
+    await expect.poll(() => sent.length).toBeGreaterThan(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent.length).toBeLessThanOrEqual(51);
+    const release = setInterval(() => arrived(), 1);
+    await done;
+    clearInterval(release);
+    room.clients.delete(client as never);
+    const seqs = sent.map((text) => JSON.parse(text)).filter(({ type }) => type === 'ball');
+    expect(seqs.map(({ seq }) => seq)).toEqual(
+      Array.from({ length: 200 }, (_, i) => first + 1 + i),
+    );
+  });
+
+  test('an address that has downloaded too much must wait, on the feed and on the API', async () => {
+    const downloads = new DownloadLimit(300_000);
+    const app = await buildApp(h.config, h.sql, { downloads });
+    const hub = new Hub({ sql: h.sql, bus: new LocalBus(), log: app.log });
+    acceptLiveConnections(app, hub, 0, downloads);
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}/api/matches/demo/balls?since=1`;
+    const codes: number[] = [];
+    for (let i = 0; i < 12 && codes.at(-1) !== 429; i++) {
+      const response = await fetch(url);
+      await response.arrayBuffer();
+      codes.push(response.status);
+    }
+    expect(codes[0]).toBe(200);
+    expect(codes.at(-1)).toBe(429);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=demo`);
+    await once(socket, 'error');
+    hub.close();
+    await app.close();
   });
 });
 

@@ -25,6 +25,9 @@ export const PAGE_POLICY = {
   upgradeInsecureRequests: null,
 };
 
+/** Asking by voice needs the microphone. Nothing here needs the rest. */
+export const PERMISSIONS = 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()';
+
 /** Serves the built web app from the same address as the API, so there is no CORS to get wrong. */
 export async function serveWebApp(app: FastifyInstance, folder: string): Promise<void> {
   if (!existsSync(join(folder, 'index.html'))) {

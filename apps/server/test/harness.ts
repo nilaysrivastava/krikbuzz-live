@@ -10,6 +10,7 @@ import { type Config, loadConfig } from '../src/config.ts';
 import { connect, type Sql } from '../src/db/client.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { seed } from '../src/db/seed.ts';
+import type { DownloadLimit } from '../src/limits.ts';
 import { type Bus, LocalBus } from '../src/live/bus.ts';
 import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
@@ -28,11 +29,13 @@ export type Json = any;
 export function buildApp(
   config: Config,
   sql: Sql,
-  parts: { bus?: Bus; push?: Push; ai?: Ai; crowd?: Crowd } = {},
+  parts: { bus?: Bus; push?: Push; ai?: Ai; crowd?: Crowd; downloads?: DownloadLimit } = {},
 ) {
   const { bus = new LocalBus(), push = new FakePush() } = parts;
   const { ai = aiWith(null, sql, config), crowd = new Crowd(bus) } = parts;
-  return build({ config, sql, bus, push, ai, crowd, log: createLogger(config) });
+  const { downloads } = parts;
+  const log = createLogger(config);
+  return build({ config, sql, bus, push, ai, crowd, log, ...(downloads && { downloads }) });
 }
 
 export const aiWith = (model: Model | null, sql: Sql, config: Config) =>

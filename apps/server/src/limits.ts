@@ -29,24 +29,34 @@ export class SlidingWindow {
   }
 
   /** Uses one action. Returns 0 if allowed, or how many milliseconds to wait. */
-  async take(who: string): Promise<number> {
-    if (!this.redis) return this.takeFromMemory(who);
+  take(who: string): Promise<number> {
+    return this.ask(who, randomUUID());
+  }
+
+  /** Gives the same answer as `take`, but uses nothing. */
+  check(who: string): Promise<number> {
+    return this.ask(who, '');
+  }
+
+  /** With no id for the action, it only looks. */
+  private async ask(who: string, id: string): Promise<number> {
+    if (!this.redis) return this.askMemory(who, id);
     try {
       const key = `krikbuzz:window:${this.name}:${who}`;
-      const wait = await this.redis.eval(TAKE, 1, key, this.windowMs, this.max, randomUUID());
-      return Number(wait);
+      return Number(await this.redis.eval(ASK, 1, key, this.windowMs, this.max, id));
     } catch (err) {
       // Each server counts for itself until Redis is back, which is still a limit.
       this.log.warn({ err: (err as Error).message, limit: this.name }, 'Limiting from memory');
-      return this.takeFromMemory(who);
+      return this.askMemory(who, id);
     }
   }
 
-  private takeFromMemory(who: string): number {
+  private askMemory(who: string, id: string): number {
     const now = Date.now();
     const recent = (this.memory.get(who) ?? []).filter((time) => time > now - this.windowMs);
     const [oldest] = recent;
     if (oldest !== undefined && recent.length >= this.max) return oldest + this.windowMs - now;
+    if (id === '') return 0;
     recent.push(now);
     this.memory.set(who, recent);
     if (this.memory.size > 10_000) this.memory.clear();
@@ -58,7 +68,7 @@ export class SlidingWindow {
  * Runs inside Redis as one step, so two servers cannot both take the last place. Each action has its
  * own id, because several can happen in the same microsecond and would otherwise count as one.
  */
-const TAKE = `
+const ASK = `
   local time = redis.call('TIME')
   local now = time[1] * 1000 + math.floor(time[2] / 1000)
   local window = tonumber(ARGV[1])
@@ -67,6 +77,40 @@ const TAKE = `
     local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
     return math.max(1, tonumber(oldest[2]) + window - now)
   end
+  if ARGV[3] == '' then return 0 end
   redis.call('ZADD', KEYS[1], now, ARGV[3])
   redis.call('PEXPIRE', KEYS[1], window)
   return 0`;
+
+/**
+ * Limits how much data each address may download in an hour.
+ *
+ * Counting requests is not enough, because a request of 60 bytes can ask for an hour of balls, which
+ * is over a megabyte. Data sent is what the server pays for, so data is what gets counted. Each
+ * server keeps its own count in memory. Losing it in a restart does no harm.
+ */
+export class DownloadLimit {
+  private readonly maxBytes: number;
+  private readonly used = new Map<string, number>();
+  private hour = 0;
+
+  constructor(maxBytes = 500_000_000) {
+    this.maxBytes = maxBytes;
+  }
+
+  add(address: string, bytes: number): void {
+    this.startNewHour();
+    this.used.set(address, (this.used.get(address) ?? 0) + bytes);
+  }
+
+  isOver(address: string): boolean {
+    this.startNewHour();
+    return (this.used.get(address) ?? 0) >= this.maxBytes;
+  }
+
+  private startNewHour(): void {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    if (hour !== this.hour) this.used.clear();
+    this.hour = hour;
+  }
+}

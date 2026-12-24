@@ -1,4 +1,5 @@
 import { hash, verify } from '@node-rs/argon2';
+import { AppError } from '../errors.ts';
 
 // Argon2id (this library's default type) with OWASP's recommended cost.
 const COST = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };
@@ -8,10 +9,15 @@ const COST = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };
  * the next ball. Only two hashes run at a time; the rest wait their turn.
  */
 const MAX_AT_ONCE = 2;
+/** About ten seconds of work. Past that, say so at once instead of making people wait in vain. */
+const MAX_WAITING = 200;
 let running = 0;
 const waiting: (() => void)[] = [];
 
 async function takeTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (waiting.length >= MAX_WAITING) {
+    throw new AppError(503, 'BUSY', 'Too many people are signing in. Try again in a moment');
+  }
   if (running >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
   else running += 1;
   try {
@@ -30,12 +36,29 @@ export function hashPassword(password: string): Promise<string> {
 
 const decoy = hashPassword('no account has this password');
 
+/** Runs while a guess has its turn. `before` can refuse the guess by throwing. */
+interface Guard {
+  before: () => Promise<void>;
+  wrong: () => Promise<void>;
+}
+
 /**
  * Checks a password. When the account does not exist it still does the same amount of work, so
  * response times do not reveal which emails are registered.
+ *
+ * The guard runs inside the turn. A thousand guesses sent together are then still counted one after
+ * another, and cannot all pass before the first is found to be wrong.
  */
-export async function checkPassword(stored: string | null, password: string): Promise<boolean> {
+export async function checkPassword(
+  stored: string | null,
+  password: string,
+  guard: Guard,
+): Promise<boolean> {
   const target = stored ?? (await decoy);
-  const matches = await takeTurn(() => verify(target, password));
-  return stored !== null && matches;
+  return takeTurn(async () => {
+    await guard.before();
+    const matches = (await verify(target, password)) && stored !== null;
+    if (!matches) await guard.wrong();
+    return matches;
+  });
 }

@@ -10,13 +10,14 @@ import { registerAuthRoutes } from './auth/routes.ts';
 import { registerChatRoutes } from './chat/routes.ts';
 import type { Config } from './config.ts';
 import type { Sql } from './db/client.ts';
-import { registerErrorHandling } from './errors.ts';
+import { AppError, registerErrorHandling } from './errors.ts';
+import { DownloadLimit } from './limits.ts';
 import { type Bus, connectRedis } from './live/bus.ts';
 import type { Crowd } from './live/crowd.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
 import { registerPredictionRoutes } from './predictions/routes.ts';
 import { registerSummaryRoute } from './summary/routes.ts';
-import { PAGE_POLICY, serveWebApp } from './web.ts';
+import { PAGE_POLICY, PERMISSIONS, serveWebApp } from './web.ts';
 
 /** If the demo has not had a ball for this long, something is wrong. */
 const STALE_AFTER_MS = 10_000;
@@ -29,10 +30,12 @@ interface Parts {
   push: Push;
   ai: Ai;
   crowd: Crowd;
+  /** Shared with the live feed, so that both count towards one limit. */
+  downloads?: DownloadLimit;
 }
 
 export async function buildApp(parts: Parts): Promise<FastifyInstance> {
-  const { config, sql, bus, log, push, ai, crowd } = parts;
+  const { config, sql, bus, log, push, ai, crowd, downloads = new DownloadLimit() } = parts;
   const hops = config.TRUST_PROXY_HOPS;
   const app = Fastify({
     // Believe only our own proxies about who the caller is, never the caller.
@@ -56,7 +59,13 @@ export async function buildApp(parts: Parts): Promise<FastifyInstance> {
     // every fan out of the match.
     ...(redis && { redis, nameSpace: 'krikbuzz:limit:', skipOnError: true }),
   });
+  limitDownloads(app, downloads);
   registerAccessControl(app, sql);
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('permissions-policy', PERMISSIONS);
+    // Scores go stale in seconds, and some answers are about one person.
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+  });
 
   app.get('/api/health', { config: { access: 'public' }, logLevel: 'warn' }, async () => {
     return { status: 'ok' };
@@ -73,15 +82,26 @@ export async function buildApp(parts: Parts): Promise<FastifyInstance> {
       .send({ ready, lastSeq: demo?.lastSeq, ageMs, now: Date.now() });
   });
 
-  registerAuthRoutes(app, sql);
+  registerAuthRoutes(app, sql, redis);
   registerMatchRoutes(app, sql, crowd);
   registerPredictionRoutes(app, sql);
   registerChatRoutes(app, sql, bus, redis, ai);
-  registerAskRoute(app, sql, ai);
+  registerAskRoute(app, sql, ai, redis);
   registerSummaryRoute(app, sql);
   registerAlertRoutes(app, sql, push);
   await serveWebApp(app, config.WEB_FOLDER);
   return app;
+}
+
+function limitDownloads(app: FastifyInstance, downloads: DownloadLimit): void {
+  app.addHook('onRequest', async (request) => {
+    if (downloads.isOver(request.ip)) {
+      throw new AppError(429, 'RATE_LIMITED', 'Too much data for one hour. Try again later');
+    }
+  });
+  app.addHook('onResponse', async (request, reply) => {
+    downloads.add(request.ip, Number(reply.getHeader('content-length') ?? 0));
+  });
 }
 
 /** Many clients send "content-type: application/json" with no body. Treat that as no input. */

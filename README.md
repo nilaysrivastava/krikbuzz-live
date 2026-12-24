@@ -139,7 +139,7 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 - `nextOver` in the scorecard is the next over that can be predicted. A prediction for an over that has started gets 409.
 - Every ball carries a line of `commentary`. A `commentary` message may replace it soon after.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
-- Balls are kept for 2 hours. If some of the balls asked for are gone, `complete` is `false`.
+- Balls are kept for 1 hour. If some of the balls asked for are gone, `complete` is `false`.
 
 ## AI usage log
 

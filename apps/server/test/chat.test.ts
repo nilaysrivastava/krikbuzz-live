@@ -169,6 +169,16 @@ describe('moderation', () => {
     'you are such a pathetic loser',
     'tu gadha hai',
     'shut the hell up',
+    // Letters swapped for ones that look the same, or with something hidden or placed between them.
+    'fu\u200bck you',
+    'fu\u0441k you',
+    'ch\u0443tiy\u0430',
+    'mad\u2060archod',
+    'f\u0336u\u0336c\u0336k\u0336 off',
+    'f🔥u🔥c🔥k',
+    'm-a-d-a-r-c-h-o-d',
+    'मा\u200dदर\u200dचोद',
+    'ｆｕｃｋ',
   ])('blocks "%s"', (text) => {
     expect(breaksRules(text)).toBe(true);
   });
@@ -191,6 +201,15 @@ describe('moderation', () => {
     '100/3 in 12.4, need 8 an over',
     '6 6 4 1 0 6 what an over',
     'You guys have a good team this year',
+    'Хороший удар',
+    "Harshit's spell was a joy, and Dikshit held on at slip",
+    'That was a mishit, straight to cover',
+    'Wankhede is so loud tonight',
+    'Pat Cummins would be proud of that one',
+    'café crowd is loving this 🔥🔥🔥',
+    'W W W what a spell 👏👏',
+    'क्या बॉल है\u200d',
+    'A b c d e',
   ])('allows "%s"', (text) => {
     expect(breaksRules(text)).toBe(false);
   });

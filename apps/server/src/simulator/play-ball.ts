@@ -11,7 +11,7 @@ import {
 } from '../matches/store.ts';
 
 /** How long a fan can be away and still get every ball they missed. */
-const KEEP_BALLS_FOR = '2 hours';
+const KEEP_BALLS_FOR = '1 hour';
 
 export interface PlayedBall {
   match: MatchRow;

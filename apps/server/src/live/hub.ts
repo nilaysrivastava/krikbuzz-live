@@ -62,8 +62,13 @@ export class Hub {
     }
   }
 
-  connect(room: Room, socket: WebSocket, since: number | null): void {
-    const client = new Client(socket);
+  connect(
+    room: Room,
+    socket: WebSocket,
+    since: number | null,
+    onSent?: (bytes: number) => void,
+  ): void {
+    const client = new Client(socket, onSent);
     socket.on('close', () => room.clients.delete(client));
     socket.on('error', () => socket.terminate());
     room.admit(client, since, this.crowd.watching(room.matchId)).catch((err) => {

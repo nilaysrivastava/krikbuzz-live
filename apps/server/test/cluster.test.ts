@@ -88,12 +88,12 @@ describe.skipIf(!redisUrl)('two servers', () => {
     await fan.leave();
   });
 
-  test('rate limits are counted across both servers', async () => {
+  test('wrong passwords are counted across both servers', async () => {
     const apps = [await buildApp(h.config, h.sql), await buildApp(h.config, h.sql)];
     await new Promise((resolve) => setTimeout(resolve, 100));
     const payload = { ...FAN, password: 'wrong-guess-here' };
     const statuses: number[] = [];
-    for (let i = 0; i < 31; i++) {
+    for (let i = 0; i < 12; i++) {
       const response = await apps[i % 2]?.inject({
         method: 'POST',
         url: '/api/auth/login',
@@ -101,7 +101,7 @@ describe.skipIf(!redisUrl)('two servers', () => {
       });
       statuses.push(response?.statusCode ?? 0);
     }
-    expect(statuses.filter((status) => status === 401)).toHaveLength(30);
+    expect(statuses.filter((status) => status === 401)).toHaveLength(10);
     expect(statuses.at(-1)).toBe(429);
     await Promise.all(apps.map((app) => app.close()));
   });

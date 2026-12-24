@@ -1,7 +1,11 @@
 import type { WebSocket } from 'ws';
 
-/** If a fan is this far behind, their connection cannot keep up. */
-const MAX_UNSENT_BYTES = 2 * 1024 * 1024;
+/** If a fan is this far behind, about ten minutes of balls, their connection cannot keep up. */
+const MAX_UNSENT_BYTES = 256 * 1024;
+/** The feed is one-way. A few messages from a fan are ignored, but a stream of them is not a fan. */
+const MAX_RECEIVED = 100;
+/** Close code for "you broke the rules". */
+const POLICY_VIOLATION = 1008;
 
 /** One fan's connection. */
 export class Client {
@@ -10,9 +14,19 @@ export class Client {
   /** Cleared before each ping and set by the reply, to spot connections that died silently. */
   answered = true;
   private readonly socket: WebSocket;
+  private readonly onSent: (bytes: number) => void;
+  private received = 0;
 
-  constructor(socket: WebSocket) {
+  /** `onSent` hears how much was sent, to count it against the fan's address. */
+  constructor(socket: WebSocket, onSent: (bytes: number) => void = () => {}) {
     this.socket = socket;
+    this.onSent = onSent;
+    socket.on('message', () => {
+      this.received += 1;
+      if (this.received === MAX_RECEIVED) socket.close(POLICY_VIOLATION, 'This feed is one-way');
+      // Someone still sending is not going to close politely.
+      if (this.received > MAX_RECEIVED * 2) socket.terminate();
+    });
     socket.on('pong', () => {
       this.answered = true;
     });
@@ -30,12 +44,14 @@ export class Client {
       this.socket.terminate();
       return;
     }
+    this.onSent(message.length);
     this.socket.send(message);
   }
 
   /** Sends, then waits until the data has left this process. Used to pace long replays. */
   sendAndWait(message: string): Promise<void> {
     if (!this.open) return Promise.resolve();
+    this.onSent(message.length);
     return new Promise((resolve) => this.socket.send(message, () => resolve()));
   }
 

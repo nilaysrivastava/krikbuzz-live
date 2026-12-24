@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { tidy } from '../src/db/housekeeping.ts';
 import type { Snapshot } from '../src/matches/store.ts';
 import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
 import { runSimulator } from '../src/simulator/simulator.ts';
-import { ADMIN, buildApp, createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import { ADMIN, buildApp, createHarness, FAN, type Harness, type Json, SECRET } from './harness.ts';
 
 let h: Harness;
 beforeAll(async () => {
@@ -39,6 +40,10 @@ describe('contract', () => {
   test.each([
     ['GET', '/api/matches/nope', 404],
     ['GET', '/api/matches/nope/balls', 404],
+    ['GET', '/api/matches/%00', 404],
+    ['GET', '/api/matches/demo%00/chat', 404],
+    ['GET', '/api/matches/DEMO', 404],
+    ['GET', `/api/matches/${'x'.repeat(90)}`, 404],
     ['GET', "/api/matches/demo'--/balls", 404],
     ['GET', '/api/matches/demo/balls?since=-1', 400],
     ['GET', '/api/matches/demo/balls?since=abc', 400],
@@ -235,4 +240,40 @@ test('the database itself refuses balls that make no sense', async () => {
   await expect(change('runs_bat = 7')).rejects.toThrow('check constraint');
   await expect(change("wicket_kind = 'bowled', player_out_id = null")).rejects.toThrow('check');
   await expect(change("striker_id = 'nobody'")).rejects.toThrow('foreign key');
+});
+
+test('a database connection lost in the middle of a ball is an error, not a crash', async () => {
+  const cut = h.sql.begin(async (tx) => {
+    const [own] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    await Promise.all([
+      tx`select pg_sleep(0.05)`,
+      h.sql`select pg_terminate_backend(${own?.pid ?? 0}::int)`,
+    ]);
+  });
+  await expect(cut).rejects.toThrow();
+  // The older version of the driver threw where nobody could catch it, one step after this.
+  await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+  expect((await h.call('GET', '/api/matches/demo')).status).toBe(200);
+});
+
+test('answers that change are never cached, and the page may use only the microphone', async () => {
+  const response = await h.app.inject('/api/matches');
+  expect(response.headers['cache-control']).toBe('no-store');
+  expect(response.headers['permissions-policy']).toContain('camera=()');
+});
+
+test('cleaning up removes week-old chat and ended sessions, and keeps the rest', async () => {
+  const token = await h.login(FAN);
+  await h.call('POST', '/api/matches/demo/chat', { token, body: { text: 'Old news' } });
+  await h.sql`update chat_messages set created_at = now() - interval '8 days'`;
+  await h.call('POST', '/api/matches/demo/chat', { token, body: { text: 'Fresh' } });
+  await h.sql`
+    insert into sessions (token_hash, user_id, created_at, expires_at)
+    select decode(repeat('ab', 32), 'hex'), id, now() - interval '20 days', now() - interval '1 day'
+    from users limit 1`;
+  await tidy(h.sql);
+  const messages = await h.sql<{ text: string }[]>`select text from chat_messages`;
+  expect(messages.map(({ text }) => text)).toEqual(['Fresh']);
+  expect(await h.sql`select 1 from sessions where expires_at < now()`).toHaveLength(0);
+  expect((await h.call('GET', '/api/auth/me', { token })).status).toBe(200);
 });

@@ -11,9 +11,10 @@ interface RecentBall {
   text: string;
 }
 
-/** About two whole matches, so nearly every reconnect is answered from memory. */
-const KEEP_IN_MEMORY = 600;
-const PAGE = 200;
+/** All the balls we keep anywhere, about an hour, so reconnects are answered from memory. */
+const KEEP_IN_MEMORY = 1_500;
+/** Balls handed to a fan's connection at once. After that, wait until they have left. */
+const BURST = 50;
 
 /**
  * Everyone on this server watching one match.
@@ -111,14 +112,22 @@ export class Room {
     const { matchId, lastSeq } = this;
     client.send(JSON.stringify({ type: 'hello', matchId, lastSeq, from: cursor, watching }));
 
-    // Balls too old to be in memory come from the database, a page at a time.
-    while (client.open && cursor + 1 < this.oldestInMemory()) {
-      const page = await ballsAfter(this.sql, this.matchId, cursor, this.lastSeq, PAGE);
-      if (page.length === 0) break;
-      for (const ball of page) {
+    // Balls are sent a few at a time, each group only when the one before has left. Someone who never
+    // reads would otherwise make us hold a whole replay in memory for every connection they open.
+    for (;;) {
+      if (!client.open) return;
+      const inMemory = cursor + 1 >= this.oldestInMemory();
+      const balls = inMemory
+        ? this.recent.filter((ball) => ball.seq > cursor)
+        : await this.fromDatabase(cursor);
+      // What is left is small, or the balls asked for were cleared. The last step handles both.
+      if (balls.length === 0 || (inMemory && balls.length <= BURST)) break;
+      const group = balls.slice(0, BURST);
+      for (const ball of group) {
         this.tellIfGap(client, cursor, ball.seq);
-        await client.sendAndWait(JSON.stringify(ballView(ball)));
         cursor = ball.seq;
+        if (ball === group.at(-1)) await client.sendAndWait(ball.text);
+        else client.send(ball.text);
       }
     }
 
@@ -130,6 +139,12 @@ export class Room {
       cursor = ball.seq;
     }
     client.live = true;
+  }
+
+  /** Balls too old to be in memory. */
+  private async fromDatabase(cursor: number): Promise<{ seq: number; text: string }[]> {
+    const page = await ballsAfter(this.sql, this.matchId, cursor, this.lastSeq, BURST);
+    return page.map((ball) => ({ seq: ball.seq, text: JSON.stringify(ballView(ball)) }));
   }
 
   /** Old balls are eventually cleared. A fan who asks for them is told, never quietly skipped. */

@@ -38,10 +38,12 @@ export async function routeByAi(
   ai: Ai,
   question: string,
   remembered: Remembered,
+  mayAskModel: () => Promise<boolean>,
 ): Promise<Asked[] | null> {
   const key = question.toLowerCase();
   const known = remembered.get(key);
   if (known !== undefined) return known;
+  if (!ai.ready || !(await mayAskModel())) return null;
 
   const sorted = await ai.run({
     feature: 'ask',

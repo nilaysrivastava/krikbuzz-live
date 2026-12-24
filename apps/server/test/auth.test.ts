@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { ADMIN, buildApp, createHarness, FAN, type Harness } from './harness.ts';
 
@@ -63,14 +64,66 @@ describe('log in', () => {
     expect(unknown).toEqual(wrong);
   });
 
-  test('slows down repeated guesses at one account without affecting others', async () => {
+  /** Logs in as a caller at some address. The harness trusts one proxy, which reports it. */
+  const loginFrom = async (address: string, who: { email: string; password: string }) => {
+    const headers = { 'x-forwarded-for': address };
+    const response = await proxied.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers,
+      payload: who,
+    });
+    return response.statusCode;
+  };
+  let proxied: FastifyInstance;
+  beforeAll(async () => {
+    proxied = await buildApp({ ...h.config, TRUST_PROXY_HOPS: 1 }, h.sql);
+  });
+  afterAll(() => proxied.close());
+  const wrong = (email: string) => ({ email, password: 'guess-guess' });
+
+  test('fifty people can use one test login at the same moment', async () => {
+    const codes = await Promise.all(Array.from({ length: 50 }, () => loginFrom('1.1.1.1', FAN)));
+    expect(codes.every((code) => code === 200)).toBe(true);
+  });
+
+  test('guessing from one address stops after ten wrong passwords, even all sent at once', async () => {
     const fan = newFan();
     await signup(fan);
-    const guesses = await Promise.all(
-      Array.from({ length: 31 }, () => login({ ...fan, password: 'guess-guess' })),
+    const codes = await Promise.all(
+      Array.from({ length: 40 }, () => loginFrom('2.2.2.2', wrong(fan.email))),
     );
-    expect(guesses.filter((guess) => guess.status === 429)).toHaveLength(1);
-    expect((await login(FAN)).status).toBe(200);
+    // Two are checked at a time, so one more can already be on its way.
+    const tried = codes.filter((code) => code === 401).length;
+    expect(tried).toBeGreaterThanOrEqual(10);
+    expect(tried).toBeLessThanOrEqual(11);
+    expect(await loginFrom('2.2.2.2', fan)).toBe(429);
+    // Other accounts at that address, and this account elsewhere, are not affected.
+    expect(await loginFrom('2.2.2.2', FAN)).toBe(200);
+    expect(await loginFrom('3.3.3.3', fan)).toBe(200);
+  });
+
+  test('an attack from many addresses is slowed, but cannot lock the owner out', async () => {
+    const fan = newFan();
+    await signup(fan);
+    const guesses = Array.from({ length: 100 }, (_, i) =>
+      loginFrom(`4.4.${i % 25}.4`, wrong(fan.email)),
+    );
+    await Promise.all(guesses);
+    // Every address that has guessed wrong must now wait. A new one gets a single guess.
+    expect(await loginFrom('4.4.1.4', fan)).toBe(429);
+    expect(await loginFrom('5.5.5.5', wrong(fan.email))).toBe(401);
+    expect(await loginFrom('5.5.5.5', wrong(fan.email))).toBe(429);
+    expect(await loginFrom('6.6.6.6', fan)).toBe(200);
+  });
+
+  test('a name must follow the chat rules', async () => {
+    for (const name of ['madarchod', 'f u c k', 'You are an idiot']) {
+      expect((await signup({ ...newFan(), name })).status).toBe(400);
+    }
+    for (const name of ['Asha Rao', "Rohan D'Costa", 'Dickson', 'आशा', 'Zoë', 'Test User 1']) {
+      expect((await signup({ ...newFan(), name })).status, name).toBe(201);
+    }
   });
 });
 

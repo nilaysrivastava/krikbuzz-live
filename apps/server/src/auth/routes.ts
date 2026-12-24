@@ -1,8 +1,12 @@
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { breaksRules } from '../chat/moderation.ts';
 import type { Sql } from '../db/client.ts';
 import { AppError, unauthorized } from '../errors.ts';
+import { SlidingWindow } from '../limits.ts';
 import { bearerToken, currentUser } from './access.ts';
+import { GuessLimit } from './guesses.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
 import { createSession, endSession, type User } from './sessions.ts';
 
@@ -12,20 +16,26 @@ const newPassword = z.string().min(8, 'Use at least 8 characters').max(128);
 const name = z
   .string()
   .transform((value) => value.replace(/[\p{C}\s]+/gu, ' ').trim())
-  .pipe(z.string().min(1, 'Enter a name').max(40));
+  .pipe(z.string().min(1, 'Enter a name').max(40))
+  // Names appear in the chat and on the leaderboard, so the chat rules apply to them too.
+  .refine((value) => !breaksRules(value), 'Choose another name');
 
 // Unknown fields such as "role" are dropped here, so nobody can sign up as an admin.
 const signupBody = z.object({ email, password: newPassword, name });
 const loginBody = z.object({ email, password: z.string().min(1).max(128) });
 
-/** Generous per address, because a whole hostel or office can share one. Strict per account. */
+/** Generous per address, because a whole hostel or office can share one. */
 const PER_IP = { max: 300, timeWindow: '1 minute' };
-const PER_ACCOUNT = { max: 30, timeWindow: '1 minute' };
+const SIGNUPS_PER_HOUR = 1_000;
 
-export function registerAuthRoutes(app: FastifyInstance, sql: Sql): void {
-  const accountLimit = app.createRateLimit({
-    ...PER_ACCOUNT,
-    keyGenerator: (request) => `login:${loginBody.shape.email.parse(emailOf(request.body))}`,
+export function registerAuthRoutes(app: FastifyInstance, sql: Sql, redis: Redis | null): void {
+  const guesses = new GuessLimit(redis, app.log);
+  const signups = new SlidingWindow({
+    redis,
+    log: app.log,
+    name: 'signup',
+    max: SIGNUPS_PER_HOUR,
+    windowMs: 3_600_000,
   });
 
   app.post(
@@ -33,6 +43,7 @@ export function registerAuthRoutes(app: FastifyInstance, sql: Sql): void {
     { config: { access: 'public', rateLimit: PER_IP } },
     async (request, reply) => {
       const input = signupBody.parse(request.body);
+      if ((await signups.take(request.ip)) > 0) throw tooMany('Too many new accounts from here');
       const passwordHash = await hashPassword(input.password);
       const result = await sql.begin(async (tx) => {
         // The unique constraint decides, so two signups at the same moment cannot both succeed.
@@ -53,13 +64,16 @@ export function registerAuthRoutes(app: FastifyInstance, sql: Sql): void {
     { config: { access: 'public', rateLimit: PER_IP } },
     async (request) => {
       const input = loginBody.parse(request.body);
-      const limit = await accountLimit(request);
-      if (!limit.isAllowed && limit.isExceeded) {
-        throw new AppError(429, 'RATE_LIMITED', 'Too many attempts. Try again in a minute');
-      }
       const [row] = await sql<(User & { passwordHash: string })[]>`
         select id, email, name, role, password_hash from users where email = ${input.email}`;
-      if (!(await checkPassword(row?.passwordHash ?? null, input.password)) || !row) {
+      const matches = await checkPassword(row?.passwordHash ?? null, input.password, {
+        before: async () => {
+          const waitMs = await guesses.wait(input.email, request.ip);
+          if (waitMs > 0) throw tooMany('Too many wrong passwords. Try again in a minute');
+        },
+        wrong: () => guesses.wrong(input.email, request.ip),
+      });
+      if (!matches || !row) {
         request.log.info('Login refused');
         throw unauthorized('Wrong email or password');
       }
@@ -79,6 +93,4 @@ export function registerAuthRoutes(app: FastifyInstance, sql: Sql): void {
   });
 }
 
-function emailOf(body: unknown): unknown {
-  return typeof body === 'object' && body !== null && 'email' in body ? body.email : undefined;
-}
+const tooMany = (message: string) => new AppError(429, 'RATE_LIMITED', message);

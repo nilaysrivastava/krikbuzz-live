@@ -16,6 +16,8 @@ import { recentMessages, removeMessage, saveMessage } from './store.ts';
 
 const MAX_MESSAGES = 5;
 const WINDOW_MS = 10_000;
+/** For someone with many accounts. Fifty testers at one address stay well below it. */
+const PER_ADDRESS = { max: 600, timeWindow: '1 minute' };
 
 /** How long a fan's message may wait for the model. After that the rules alone decide. */
 const PATIENCE_MS = 1_000;
@@ -38,7 +40,8 @@ export function registerChatRoutes(
     windowMs: WINDOW_MS,
   });
 
-  app.post('/api/matches/:id/chat', { config: { access: 'user' } }, async (request, reply) => {
+  const post = { config: { access: 'user', rateLimit: PER_ADDRESS } } as const;
+  app.post('/api/matches/:id/chat', post, async (request, reply) => {
     const match = await matchFrom(sql, request.params);
     const { text } = body.parse(request.body);
     const { id, name } = currentUser(request);

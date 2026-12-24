@@ -1,0 +1,96 @@
+# Everything on one machine: a proxy, two copies of the app, Postgres and Redis.
+# Settings come from .env beside this file. See deploy/env.example.
+name: krikbuzz
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  image: krikbuzz-live:${VERSION:-local}
+  build: { context: .. }
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 512m
+  # Time to hand over the lead and ask fans to reconnect.
+  stop_grace_period: 15s
+  logging: *logging
+  environment:
+    NODE_ENV: production
+    PORT: 3000
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD:?}@postgres:5432/krikbuzz
+    REDIS_URL: redis://redis:6379
+    SIM_SECRET: ${SIM_SECRET:?}
+    TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    FAN_EMAIL: ${FAN_EMAIL:?}
+    FAN_PASSWORD: ${FAN_PASSWORD:?}
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  app-a: *app
+  app-b: *app
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    mem_limit: 128m
+    logging: *logging
+    depends_on:
+      app-a: { condition: service_healthy }
+      app-b: { condition: service_healthy }
+
+  # Postgres and Redis have no published ports, so only the containers above can reach them.
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_DB: krikbuzz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    command: ["-c", "shared_buffers=128MB", "-c", "log_min_duration_statement=500"]
+    volumes: ["postgres:/var/lib/postgresql"]
+    shm_size: 128m
+    mem_limit: 512m
+    stop_grace_period: 30s
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Holds only rate limits and messages in flight, so nothing is saved to disk.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      [
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--maxmemory",
+        "64mb",
+        "--maxmemory-policy",
+        "volatile-lru",
+      ]
+    mem_limit: 96m
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres:

@@ -38,12 +38,12 @@ The API is then at `http://localhost:3000`. Try `http://localhost:3000/api/match
 | ----- | ------------------------------------ | -------------------- |
 | M1    | Sign up, log in, fan and admin roles | Done                 |
 | M2    | Sequenced ball feed and scorecard    | API done, UI to come |
-| M3    | WebSocket feed with replay           | Next                 |
+| M3    | WebSocket feed with replay           | Done                 |
 | M4    | Predictions and leaderboard          | To do                |
 | M5    | Fan chat                             | To do                |
 | M6    | AI commentary and Ask the match      | To do                |
 | M7    | Mobile UI                            | To do                |
-| G1    | Two instances with Redis             | To do                |
+| G1    | Two instances with Redis             | Done                 |
 | G2    | Innings summary                      | To do                |
 | Bonus | Offline scorecard, voice, push       | To do                |
 
@@ -62,7 +62,34 @@ The API is then at `http://localhost:3000`. Try `http://localhost:3000/api/match
 | `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                           |
 | `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball |
 
-Things worth knowing:
+## Live feed
+
+Connect to `/ws?matchId=demo&since=<seq>`. Every message is JSON with a `type`:
+
+| Type    | Meaning                                                                                 |
+| ------- | --------------------------------------------------------------------------------------- |
+| `ball`  | One delivery, the same shape as in the REST API                                         |
+| `hello` | Sent once on connecting. `lastSeq` is the newest ball, `from` is where your feed starts |
+| `gap`   | Balls `from` to `to` are too old to replay                                              |
+
+`since` is the last `seq` you have. Use 0 for the current match from its first ball, or leave it out for new balls only. If the connection closes, reconnect with your last `seq`.
+
+To check the feed the way a judge would, with 50 fans and some of them dropping out:
+
+```bash
+npm run load-test -- http://localhost:3000
+```
+
+## Run the production setup
+
+With Docker installed, this starts two copies of the app behind Caddy, with Postgres and Redis:
+
+```bash
+cp deploy/env.example deploy/.env   # then fill it in
+docker compose -f deploy/compose.yml up --build
+```
+
+## Things worth knowing
 
 - `over` counts completed overs, so ball `2.4` has `over: 2`.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
@@ -76,5 +103,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | ------------ | -------------------------------------------------------------------------------------- |
 | 23 to 24 Dec | Analysed the brief, compared hosting options and drafted the build plan                |
 | 24 Dec       | Wrote the scoring engine, simulator, database schema, login, match API and their tests |
+| 24 Dec       | Wrote the live feed, leader hand-over, load test and container setup                   |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

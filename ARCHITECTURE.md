@@ -3,15 +3,18 @@
 This describes what is built today. It grows with each step.
 
 ```
-  Client
-    |  HTTPS  /api/*
-    v
-  Fastify server
-    |-- access control    one hook, closed by default
-    |-- auth, matches     routes
-    |-- simulator         one ball every 2.5 s
-    v
-  Postgres                source of truth
+            Fans: HTTPS /api/*  and  WebSocket /ws
+                              |
+                            Caddy
+                      ________|________
+                     |                 |
+                  App A              App B        same code, both serve fans
+              (leader: bowls)      (standby)
+                     |    \_______/    |
+                     |      Redis      |          passes each ball to both copies
+                     |_________________|
+                              |
+                          Postgres                source of truth, and the leader lock
 ```
 
 | Folder            | Job                                                                                 |
@@ -42,6 +45,28 @@ The scorecard is never stored. It is worked out by replaying balls through `appl
 
 Each ball's randomness is seeded by `HMAC(secret, match, run, seq)`. A retry, or another server taking over, bowls the same ball. The code is public, so without the secret in the seed a fan could calculate the next over and win every prediction.
 
+### The live feed: fast through Redis, correct through Postgres
+
+After a ball is saved, the leader publishes it on Redis and each copy of the app sends it to its own fans.
+
+Redis pub/sub can lose messages, so it is never trusted to be complete. Each copy keeps recent balls in strict order and checks that `seq` rises by exactly one. If it jumps, the missing balls are read from Postgres before anything newer is sent. If Redis is down, each copy checks Postgres twice a second instead, so fans see balls slightly later but never miss one.
+
+### How a returning fan catches up
+
+1. The fan reconnects with the last `seq` they have.
+2. Older balls come from Postgres in pages, and recent ones from memory.
+3. The last stored ball is sent and the fan is switched to live in one step with no waiting in it. JavaScript runs one thing at a time, so no ball can arrive in between.
+
+Doing it the other way, going live first, can deliver balls out of order. Leaving a pause between the steps can lose one. A test places a ball at every possible moment of joining to prove neither happens.
+
+### One leader, chosen by Postgres
+
+Only one copy bowls. It holds a Postgres advisory lock, which belongs to its database connection. If that copy dies, the connection closes, Postgres frees the lock, and the other copy takes over within 250 ms. There is no timeout to tune. Even if two copies bowled at once, the row lock would still keep the balls correct.
+
+### One slow phone cannot hurt everyone
+
+Messages wait in memory for fans who read slowly. Past 2 MB the fan is disconnected, and gets everything they missed when they reconnect.
+
 ### Sessions instead of JWTs
 
 Every request has to check the user's current role in the database anyway, because a role inside a token stays valid after it is taken away. With that lookup needed, a JWT saves nothing, and a session can also be ended at once. The cost is one indexed query per signed-in request.
@@ -59,10 +84,22 @@ Argon2id is slow on purpose. Only two hashes run at once, so a burst of signups 
 - **The match cannot pause.** The brief asks for a ball at least every 3 seconds, so there is no break between overs or innings.
 - **Balls are kept for 2 hours.** The demo produces about 34,500 a day. A fan who is away longer is told the replay is incomplete.
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
-- **Rate limits are per server for now.** They move to Redis with the second instance.
+- **If Redis is down, rate limits are off.** The alternative is refusing every fan.
+- **One machine.** Two copies of the app survive a crash or an update, but not the loss of the machine itself.
 
 ## How it is tested
 
 - **Engine:** 400 simulated matches are recounted separately from their balls and compared with the scorecard. The rules were also broken on purpose, one at a time, to confirm that a test fails each time.
 - **Contract:** the real server against a real Postgres, including 10 signups for one email at once, 25 servers bowling at once, and a database failure halfway through a ball.
+- **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
+- **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
+
+## What breaks first at 100,000 fans
+
+1. **Chat.** Every message goes to every fan, so traffic grows with fans multiplied by messages. It would need sampling or smaller groups long before anything else fails.
+2. **Bandwidth.** A ball is about 800 bytes, so 100,000 fans means 80 MB per ball, or roughly 260 Mbit/s on average. Sending only what changed would cut most of it.
+3. **Connections per process.** One Node process handles perhaps 10,000 comfortably, so about ten copies. Redis already lets us add them.
+4. **Everyone reconnecting at once** after a restart. Replay is served from memory and fans wait a random moment before reconnecting, which spreads the load.
+
+The database is not on this list. It stores one ball every 2.5 seconds however many fans are watching.

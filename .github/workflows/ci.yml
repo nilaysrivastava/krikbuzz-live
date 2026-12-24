@@ -1,6 +1,7 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -10,6 +11,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
+    env:
+      REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,3 +30,37 @@ jobs:
       # Starts its own temporary Postgres.
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
+
+  # Runs the production setup on the same kind of processor as the real server, then stops one of
+  # the two app copies while 50 fans are watching.
+  production-drill:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start two app copies, Postgres, Redis and Caddy
+        working-directory: deploy
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SIM_SECRET=$(openssl rand -hex 32)"
+            echo "ADMIN_EMAIL=admin@ci.test"
+            echo "ADMIN_PASSWORD=$(openssl rand -hex 8)"
+            echo "FAN_EMAIL=fan@ci.test"
+            echo "FAN_PASSWORD=$(openssl rand -hex 8)"
+          } > .env
+          docker compose up --build --detach --wait --wait-timeout 180
+      - name: 50 fans, with one app copy killed halfway
+        run: |
+          (sleep 15; cd deploy; docker compose kill app-a; sleep 6; docker compose up --detach app-a) &
+          npm run load-test -- http://localhost 50 30
+          wait
+      - name: Memory in use
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+      - name: Logs
+        if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 80

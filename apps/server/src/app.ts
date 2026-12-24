@@ -1,0 +1,60 @@
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { registerAccessControl } from './auth/access.ts';
+import { registerAuthRoutes } from './auth/routes.ts';
+import type { Config } from './config.ts';
+import type { Sql } from './db/client.ts';
+import { registerErrorHandling } from './errors.ts';
+import { registerMatchRoutes } from './matches/routes.ts';
+
+/** If the demo has not had a ball for this long, something is wrong. */
+const STALE_AFTER_MS = 10_000;
+
+export async function buildApp(config: Config, sql: Sql): Promise<FastifyInstance> {
+  const hops = config.TRUST_PROXY_HOPS;
+  const app = Fastify({
+    // Believe only our own proxies about who the caller is, never the caller.
+    trustProxy: hops > 0 && ((_address, hop) => hop < hops),
+    bodyLimit: 16 * 1024,
+    logger: {
+      level: config.LOG_LEVEL,
+      redact: ['req.headers.authorization', 'req.headers.cookie'],
+      ...(config.NODE_ENV === 'development' && { transport: { target: 'pino-pretty' } }),
+    },
+  });
+
+  registerErrorHandling(app);
+  allowEmptyJsonBody(app);
+  await app.register(helmet);
+  // Wide enough for 50 test clients behind one address. Tighter limits sit on individual routes.
+  await app.register(rateLimit, { global: true, max: 3_000, timeWindow: '1 minute' });
+  registerAccessControl(app, sql);
+
+  app.get('/api/health', { config: { access: 'public' }, logLevel: 'warn' }, async () => {
+    return { status: 'ok' };
+  });
+
+  // Health only says the process is up. This also checks the database and that balls are flowing.
+  app.get('/api/ready', { config: { access: 'public' }, logLevel: 'warn' }, async (_, reply) => {
+    const [demo] = await sql<{ updatedAt: Date; lastSeq: number }[]>`
+      select updated_at, last_seq from matches where id = 'demo'`;
+    const ageMs = demo ? Date.now() - demo.updatedAt.getTime() : null;
+    const ready = ageMs !== null && ageMs < STALE_AFTER_MS;
+    return reply.status(ready ? 200 : 503).send({ ready, lastSeq: demo?.lastSeq, ageMs });
+  });
+
+  registerAuthRoutes(app, sql);
+  registerMatchRoutes(app, sql);
+  return app;
+}
+
+/** Many clients send "content-type: application/json" with no body. Treat that as no input. */
+function allowEmptyJsonBody(app: FastifyInstance): void {
+  const parse = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    if (body === '') done(null, undefined);
+    else parse(request, body as string, done);
+  });
+}

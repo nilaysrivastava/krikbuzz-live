@@ -128,6 +128,7 @@ const ASKED: Record<string, string[]> = {
 
 /** Each is close to something we can answer, or tries to trick us. All must be refused. */
 const REFUSED = [
+  'score in the first innings and the second innings',
   'how many catches did Zubin take',
   'lead by how many runs',
   'can Tuskers still win',
@@ -237,6 +238,8 @@ describe('reading a question with rules', () => {
     ]);
     expect(topics("What's the score? Who is batting?")).toEqual(['score', 'at-the-crease']);
     expect(topics('Who is the top scorer and who will win?')).toBeUndefined();
+    const overs = understand('what happened in over 5 and over 7')?.map(({ subject }) => subject);
+    expect(overs).toEqual([{ over: 5 }, { over: 7 }]);
   });
 });
 

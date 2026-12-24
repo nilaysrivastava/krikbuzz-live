@@ -217,12 +217,18 @@ const NUMBERS = (
 /**
  * Finds the player, team, innings and over in a question, and the words left once they are gone.
  *
- * Null if it names two different players or teams, because no topic compares them.
+ * Null if it names two different players or teams, because no topic compares them. For the same
+ * reason, a second innings or over leaves behind a word that no topic knows.
  */
 export function findSubject(question: string): { subject: Subject; words: Set<string> } | null {
   // The rules only know the English alphabet, so they must not half-read anything else.
   if (/[^\p{Script=Latin}\P{L}]/u.test(question)) return null;
   const subject: Subject = {};
+  const setInnings = (innings: NonNullable<Subject['innings']>) => {
+    if (subject.innings && subject.innings !== innings) return 'twoinnings';
+    subject.innings = innings;
+    return '';
+  };
   let text = plain(question).join(' ');
 
   text = text
@@ -237,18 +243,9 @@ export function findSubject(question: string): { subject: Subject; words: Set<st
     .replace(/\bfall of wickets?\b/g, 'fow')
     // Only this match is stored, so asking about another one must not look like asking about this.
     .replace(/\b(last|previous|next|other|another|every|all) (match|game)(es|s)?\b/g, 'othermatch')
-    .replace(/\b(first|1st) (innings|inning)\b/g, () => {
-      subject.innings = 1;
-      return '';
-    })
-    .replace(/\b(second|2nd) (innings|inning)\b/g, () => {
-      subject.innings = 2;
-      return '';
-    })
-    .replace(/\b(this|current) (innings|inning)\b/g, () => {
-      subject.innings = 'current';
-      return '';
-    });
+    .replace(/\b(first|1st) innings?\b/g, () => setInnings(1))
+    .replace(/\b(second|2nd) innings?\b/g, () => setInnings(2))
+    .replace(/\b(this|current) innings?\b/g, () => setInnings('current'));
 
   const setOver = (_: string, number: string) => {
     const over = Number(number) || NUMBERS.indexOf(number) + 1;

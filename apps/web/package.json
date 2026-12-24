@@ -1,0 +1,31 @@
+{
+  "name": "@krikbuzz/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/sofia-sans": "^5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
+    "@krikbuzz/engine": "*",
+    "@number-flow/react": "^0.6.2",
+    "canvas-confetti": "^1.9.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}

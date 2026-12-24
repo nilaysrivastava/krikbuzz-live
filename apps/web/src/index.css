@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sofia-sans/wght.css";
+@import "@fontsource-variable/sofia-sans-extra-condensed/wght.css";
+
+@theme {
+  --color-night: #0a1f28;
+  --color-deep: #07171e;
+  --color-panel: #10303b;
+  --color-line: #1f4a57;
+  --color-ink: #f0f8f5;
+  --color-mute: #a7c5c8;
+  --color-lamp: #fff3cf;
+  --color-on-light: #0b1a1f;
+  --color-out: #ff6a70;
+  /* The batting side's colour. Set from the live match in lib/live.ts. */
+  --color-team: var(--team);
+  --font-sans: "Sofia Sans Variable", system-ui, sans-serif;
+  --font-num: "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
+}
+
+:root {
+  --team: #ff7a1a;
+  color-scheme: dark;
+}
+html {
+  background: var(--color-deep);
+}
+body {
+  background: var(--color-night);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid var(--color-lamp);
+  outline-offset: 2px;
+}
+@utility numerals {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+@keyframes moment {
+  0% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  16%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+/* biome-ignore-start lint/complexity/noImportantStyles: a fan's own setting beats every animation */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end */

@@ -1,3 +1,4 @@
+export * from './describe.ts';
 export * from './field.ts';
 export * from './predictions.ts';
 export * from './random.ts';

@@ -1,12 +1,6 @@
-{
-	servers {
-		# Only believe forwarded addresses from inside our own network.
-		trusted_proxies static private_ranges
-	}
-}
-
-:80 {
+{$SITE_ADDRESS} {
 	encode zstd gzip
+	header -Server
 	reverse_proxy app-a:3000 app-b:3000 {
 		lb_policy least_conn
 		# While one copy restarts, wait briefly and try the other instead of failing.

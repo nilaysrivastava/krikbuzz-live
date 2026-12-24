@@ -41,8 +41,14 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    ports: ["80:80"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      # A hostname turns on HTTPS with a free, self-renewing certificate. ":80" means plain HTTP.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Losing these means asking for new ones, which is rate limited.
+      - caddy:/data
     mem_limit: 128m
     logging: *logging
     depends_on:
@@ -94,3 +100,4 @@ services:
 
 volumes:
   postgres:
+  caddy:

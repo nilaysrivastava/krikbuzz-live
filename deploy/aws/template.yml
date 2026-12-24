@@ -1,18 +1,16 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Krikbuzz Live. One private server behind CloudFront.
+Description: Krikbuzz Live. One server with a fixed address.
 
-# Fans reach CloudFront over HTTPS. CloudFront reaches the server through a private connection
-# inside AWS, so the server accepts nothing from the internet, not even SSH.
+# Only web traffic can reach the server. There is no SSH: commands go through AWS Systems Manager.
+# CloudFront would be a better front door, but it is not available to new accounts until AWS has
+# verified them.
 
 Parameters:
   VpcId:
     Type: AWS::EC2::VPC::Id
   SubnetId:
     Type: AWS::EC2::Subnet::Id
-    Description: A public subnet, so the server can download updates.
-  CloudFrontPrefixListId:
-    Type: String
-    Description: ID of com.amazonaws.global.cloudfront.origin-facing in this Region.
+    Description: A public subnet.
   InstanceType:
     Type: String
     Default: t4g.small
@@ -40,7 +38,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: ssm:GetParametersByPath
-                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/krikbuzz/*
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/krikbuzz
 
   ServerProfile:
     Type: AWS::IAM::InstanceProfile
@@ -50,14 +48,24 @@ Resources:
   ServerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Krikbuzz server. Web traffic from CloudFront only.
+      GroupDescription: Krikbuzz server. Web traffic only.
       VpcId: !Ref VpcId
       SecurityGroupIngress:
-        - Description: CloudFront
+        - Description: HTTP. Redirects to HTTPS, and proves we own the address to get a certificate.
           IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          SourcePrefixListId: !Ref CloudFrontPrefixListId
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS over HTTP/3
+          IpProtocol: udp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
 
   Server:
     Type: AWS::EC2::Instance
@@ -70,7 +78,6 @@ Resources:
         - DeviceIndex: "0"
           SubnetId: !Ref SubnetId
           GroupSet: [!Ref ServerSecurityGroup]
-          # Used only for outgoing connections. The security group blocks everything incoming.
           AssociatePublicIpAddress: true
       MetadataOptions:
         HttpTokens: required
@@ -102,44 +109,22 @@ Resources:
           echo '/swapfile none swap sw 0 0' >> /etc/fstab
           git clone https://github.com/nilaysrivastava/krikbuzz-live.git /opt/krikbuzz
 
-  Origin:
-    Type: AWS::CloudFront::VpcOrigin
+  # Stays the same if the server is stopped or replaced, so the link never changes.
+  Address:
+    Type: AWS::EC2::EIP
     Properties:
-      VpcOriginEndpointConfig:
-        Name: krikbuzz-live
-        Arn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}
-        HTTPPort: 80
-        HTTPSPort: 443
-        OriginProtocolPolicy: http-only
+      Domain: vpc
+      Tags:
+        - { Key: Name, Value: krikbuzz-live }
 
-  Site:
-    Type: AWS::CloudFront::Distribution
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
     Properties:
-      DistributionConfig:
-        Enabled: true
-        Comment: Krikbuzz Live
-        HttpVersion: http2and3
-        IPV6Enabled: true
-        # Includes edge locations in India.
-        PriceClass: PriceClass_200
-        Origins:
-          - Id: server
-            DomainName: !GetAtt Server.PrivateDnsName
-            VpcOriginConfig:
-              VpcOriginId: !GetAtt Origin.Id
-              OriginReadTimeout: 30
-              OriginKeepaliveTimeout: 60
-        DefaultCacheBehavior:
-          TargetOriginId: server
-          ViewerProtocolPolicy: redirect-to-https
-          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
-          Compress: true
-          # AWS's ready-made policies: never cache, and pass everything on. WebSockets need both.
-          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
-          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Server
 
 Outputs:
-  Url:
-    Value: !Sub https://${Site.DomainName}
+  PublicIp:
+    Value: !Ref Address
   ServerId:
     Value: !Ref Server

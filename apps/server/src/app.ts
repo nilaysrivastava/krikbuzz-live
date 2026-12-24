@@ -1,31 +1,36 @@
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { registerAccessControl } from './auth/access.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
+import { registerChatRoutes } from './chat/routes.ts';
 import type { Config } from './config.ts';
 import type { Sql } from './db/client.ts';
 import { registerErrorHandling } from './errors.ts';
-import { connectRedis } from './live/bus.ts';
+import { type Bus, connectRedis } from './live/bus.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
+import { registerPredictionRoutes } from './predictions/routes.ts';
 
 /** If the demo has not had a ball for this long, something is wrong. */
 const STALE_AFTER_MS = 10_000;
 
-export async function buildApp(config: Config, sql: Sql): Promise<FastifyInstance> {
+interface Parts {
+  config: Config;
+  sql: Sql;
+  bus: Bus;
+  log: FastifyBaseLogger;
+}
+
+export async function buildApp({ config, sql, bus, log }: Parts): Promise<FastifyInstance> {
   const hops = config.TRUST_PROXY_HOPS;
   const app = Fastify({
     // Believe only our own proxies about who the caller is, never the caller.
     trustProxy: hops > 0 && ((_address, hop) => hop < hops),
     bodyLimit: 16 * 1024,
-    logger: {
-      level: config.LOG_LEVEL,
-      redact: ['req.headers.authorization', 'req.headers.cookie'],
-      ...(config.NODE_ENV === 'development' && { transport: { target: 'pino-pretty' } }),
-    },
+    loggerInstance: log,
   });
 
-  const redis = config.REDIS_URL ? connectRedis(config.REDIS_URL, app.log, 'limits') : null;
+  const redis = config.REDIS_URL ? connectRedis(config.REDIS_URL, log, 'limits') : null;
   app.addHook('onClose', async () => redis?.disconnect());
 
   registerErrorHandling(app);
@@ -59,6 +64,8 @@ export async function buildApp(config: Config, sql: Sql): Promise<FastifyInstanc
 
   registerAuthRoutes(app, sql);
   registerMatchRoutes(app, sql);
+  registerPredictionRoutes(app, sql);
+  registerChatRoutes(app, sql, bus, redis);
   return app;
 }
 

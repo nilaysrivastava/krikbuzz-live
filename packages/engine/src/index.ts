@@ -1,4 +1,5 @@
 export * from './field.ts';
+export * from './predictions.ts';
 export * from './random.ts';
 export * from './scoring.ts';
 export * from './simulator.ts';

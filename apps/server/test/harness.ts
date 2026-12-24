@@ -2,11 +2,13 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import postgres from 'postgres';
 import { inject } from 'vitest';
-import { buildApp } from '../src/app.ts';
+import { buildApp as build } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { connect, type Sql } from '../src/db/client.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { seed } from '../src/db/seed.ts';
+import { type Bus, LocalBus } from '../src/live/bus.ts';
+import { createLogger } from '../src/log.ts';
 import type { Snapshot } from '../src/matches/store.ts';
 import { playNextBall } from '../src/simulator/play-ball.ts';
 
@@ -17,6 +19,11 @@ export const SECRET = 'a-test-secret-that-is-long-enough';
 // Tests read responses the way an outside caller would, without the server's own types.
 // biome-ignore lint/suspicious/noExplicitAny: untyped on purpose
 export type Json = any;
+
+/** Another server on the same database. */
+export function buildApp(config: Config, sql: Sql, bus: Bus = new LocalBus()) {
+  return build({ config, sql, bus, log: createLogger(config) });
+}
 
 export interface Harness {
   app: FastifyInstance;

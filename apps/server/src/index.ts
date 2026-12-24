@@ -8,19 +8,22 @@ import { seed } from './db/seed.ts';
 import { LocalBus, RedisBus } from './live/bus.ts';
 import { Hub } from './live/hub.ts';
 import { acceptLiveConnections } from './live/upgrade.ts';
+import { createLogger } from './log.ts';
 import { ballView } from './matches/views.ts';
+import { finishOver } from './predictions/live.ts';
 import { runSimulator } from './simulator/simulator.ts';
 
 const config = loadConfig();
+const log = createLogger(config);
 const sql = connect(config.DATABASE_URL);
-const app = await buildApp(config, sql);
+const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, log) : new LocalBus();
+const app = await buildApp({ config, sql, bus, log });
 
 const applied = await migrate(sql);
-if (applied.length > 0) app.log.info({ applied }, 'Database updated');
+if (applied.length > 0) log.info({ applied }, 'Database updated');
 await seed(sql, config);
 
-const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, app.log) : new LocalBus();
-const hub = new Hub({ sql, bus, log: app.log });
+const hub = new Hub({ sql, bus, log });
 acceptLiveConnections(app, hub, config.TRUST_PROXY_HOPS);
 await app.listen({ host: config.HOST, port: config.PORT });
 
@@ -28,17 +31,20 @@ await app.listen({ host: config.HOST, port: config.PORT });
 const stopping = new AbortController();
 const leading = workWhileLeader({
   databaseUrl: config.DATABASE_URL,
-  log: app.log,
+  log,
   signal: stopping.signal,
   work: async (signal) => {
-    await deleteExpiredSessions(sql).catch((err) => app.log.error({ err }, 'Cleanup failed'));
+    await deleteExpiredSessions(sql).catch((err) => log.error({ err }, 'Cleanup failed'));
     await runSimulator(
       {
         sql,
         secret: config.SIM_SECRET,
         intervalMs: config.BALL_INTERVAL_MS,
-        log: app.log,
-        onBall: ({ ball }) => bus.publish(JSON.stringify(ballView(ball))),
+        log,
+        onBall: (played) => {
+          bus.publish(JSON.stringify(ballView(played.ball)));
+          void finishOver(sql, bus, log, played);
+        },
       },
       signal,
     );
@@ -47,7 +53,7 @@ const leading = workWhileLeader({
 
 async function shutDown(signal: string): Promise<void> {
   if (stopping.signal.aborted) return;
-  app.log.info({ signal }, 'Shutting down');
+  log.info({ signal }, 'Shutting down');
   // Give up the lead first, so another server can bowl the next ball on time.
   stopping.abort();
   await leading;

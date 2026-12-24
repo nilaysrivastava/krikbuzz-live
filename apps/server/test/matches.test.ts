@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { Snapshot } from '../src/matches/store.ts';
 import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
 import { runSimulator } from '../src/simulator/simulator.ts';
-import { ADMIN, createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import { ADMIN, buildApp, createHarness, type Harness, type Json, SECRET } from './harness.ts';
 
 let h: Harness;
 beforeAll(async () => {
@@ -167,7 +167,6 @@ describe('the scorecard', () => {
   test('is the same after a restart, when nothing is remembered', async () => {
     await h.bowl(15);
     const before = await detail();
-    const { buildApp } = await import('../src/app.ts');
     const restarted = await buildApp(h.config, h.sql);
     const response = await restarted.inject('/api/matches/demo');
     expect(response.json().match).toEqual(before);

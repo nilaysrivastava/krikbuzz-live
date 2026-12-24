@@ -1,7 +1,8 @@
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
+import { SlidingWindow } from '../src/limits.ts';
 import { RedisBus } from '../src/live/bus.ts';
-import { createHarness, FAN, type Harness } from './harness.ts';
+import { buildApp, createHarness, FAN, type Harness } from './harness.ts';
 import { bowlLive, Fan, type LiveServer, startLiveServer } from './live.harness.ts';
 
 const redisUrl = inject('redisUrl');
@@ -73,7 +74,6 @@ describe.skipIf(!redisUrl)('two servers', () => {
   });
 
   test('rate limits are counted across both servers', async () => {
-    const { buildApp } = await import('../src/app.ts');
     const apps = [await buildApp(h.config, h.sql), await buildApp(h.config, h.sql)];
     await new Promise((resolve) => setTimeout(resolve, 100));
     const payload = { ...FAN, password: 'wrong-guess-here' };
@@ -89,5 +89,38 @@ describe.skipIf(!redisUrl)('two servers', () => {
     expect(statuses.filter((status) => status === 401)).toHaveLength(30);
     expect(statuses.at(-1)).toBe(429);
     await Promise.all(apps.map((app) => app.close()));
+  });
+
+  test('six chat messages split across two servers are still six', async () => {
+    const apps = [await buildApp(h.config, h.sql), await buildApp(h.config, h.sql)];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { body } = await h.call('POST', '/api/auth/signup', {
+      body: { email: 'chatty@x.dev', password: 'long-enough', name: 'Chatty' },
+    });
+    const { token } = body;
+    const sent = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        apps[i % 2]?.inject({
+          method: 'POST',
+          url: '/api/matches/demo/chat',
+          headers: { authorization: `Bearer ${token}` },
+          payload: { text: `Message ${i}` },
+        }),
+      ),
+    );
+    expect(sent.filter((response) => response?.statusCode === 201)).toHaveLength(5);
+    expect(sent.filter((response) => response?.statusCode === 429)).toHaveLength(7);
+    await Promise.all(apps.map((app) => app.close()));
+  });
+
+  test('the shared limit is exact, even for actions in the same instant', async () => {
+    const options = { redis: control, log: h.app.log, name: 'exact', max: 5, windowMs: 10_000 };
+    const [one, two] = [new SlidingWindow(options), new SlidingWindow(options)];
+    for (let round = 0; round < 100; round++) {
+      const waits = await Promise.all(
+        Array.from({ length: 20 }, (_, i) => (i % 2 ? one : two).take(`fan ${round}`)),
+      );
+      expect(waits.filter((wait) => wait === 0)).toHaveLength(5);
+    }
   });
 });

@@ -1,11 +1,10 @@
 import type { AddressInfo } from 'node:net';
-import { buildApp } from '../src/app.ts';
 import { type Bus, LocalBus } from '../src/live/bus.ts';
 import { Hub } from '../src/live/hub.ts';
 import { acceptLiveConnections } from '../src/live/upgrade.ts';
 import { ballView } from '../src/matches/views.ts';
 import { playNextBall } from '../src/simulator/play-ball.ts';
-import { type Harness, type Json, SECRET } from './harness.ts';
+import { buildApp, type Harness, type Json, SECRET } from './harness.ts';
 
 export interface LiveServer {
   url: string;
@@ -19,7 +18,7 @@ export async function startLiveServer(
   h: Harness,
   { bus = new LocalBus() as Bus, keepInMemory = 600 } = {},
 ): Promise<LiveServer> {
-  const app = await buildApp(h.config, h.sql);
+  const app = await buildApp(h.config, h.sql, bus);
   const hub = new Hub({ sql: h.sql, bus, log: app.log, keepInMemory });
   acceptLiveConnections(app, hub, 0);
   await app.listen({ host: '127.0.0.1', port: 0 });

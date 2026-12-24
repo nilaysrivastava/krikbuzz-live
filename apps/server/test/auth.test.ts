@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { ADMIN, createHarness, FAN, type Harness } from './harness.ts';
+import { ADMIN, buildApp, createHarness, FAN, type Harness } from './harness.ts';
 
 let h: Harness;
 beforeAll(async () => {
@@ -137,7 +137,6 @@ test('the public development secret is refused in production', async () => {
 });
 
 test('a flood of requests is cut off before the login is even looked up', async () => {
-  const { buildApp } = await import('../src/app.ts');
   const app = await buildApp(h.config, h.sql);
   const headers = { authorization: `Bearer kb_${'B'.repeat(43)}` };
   let last = 0;
@@ -149,7 +148,6 @@ test('a flood of requests is cut off before the login is even looked up', async 
 });
 
 test('a route that does not say who may use it cannot be added', async () => {
-  const { buildApp } = await import('../src/app.ts');
   const app = await buildApp(h.config, h.sql);
   expect(() => app.get('/api/oops', async () => 'open to everyone')).toThrow('config.access');
   await app.close();

@@ -26,6 +26,10 @@ export interface PlayedBall {
  *
  * Everything happens in one transaction that holds a lock on the match row. Two servers calling
  * this at once take turns, so no sequence number is ever skipped or used twice.
+ *
+ * The lock is `for no key update`, not `for update`. Storing a chat message briefly locks the match
+ * row too, because of its foreign key. With the stronger lock, chat and balls would wait for each
+ * other; with this one they do not.
  */
 export async function playNextBall(
   sql: Sql,
@@ -34,7 +38,8 @@ export async function playNextBall(
   memory: Map<string, Snapshot> = new Map(),
 ): Promise<PlayedBall | null> {
   const played = await sql.begin(async (tx) => {
-    const [locked] = await tx<MatchRow[]>`select * from matches where id = ${matchId} for update`;
+    const [locked] = await tx<MatchRow[]>`
+      select * from matches where id = ${matchId} for no key update`;
     if (locked?.status !== 'live') return null;
 
     // `memory` only saves work. The locked row decides whether it is still up to date.

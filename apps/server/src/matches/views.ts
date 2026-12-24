@@ -103,12 +103,25 @@ export function matchSummary(match: MatchRow, state: MatchState | null) {
 /** The full scorecard. */
 export function matchDetail(match: MatchRow, state: MatchState | null) {
   const summary = matchSummary(match, state);
-  if (!state) return { ...summary, innings: [], live: null };
+  if (!state) return { ...summary, innings: [], live: null, nextOver: null };
   return {
     ...summary,
     innings: state.innings.map((innings) => inningsView(innings, state.oversPerInnings)),
     live: state.status === 'live' ? liveView(currentInnings(state)) : null,
+    nextOver: nextOver(state),
   };
+}
+
+/** The next over that has not started, which is the one fans can predict. */
+function nextOver(state: MatchState): { innings: number; over: number } | null {
+  if (state.status !== 'live') return null;
+  const innings = currentInnings(state);
+  const latest = innings.overs.at(-1);
+  if (!latest) return { innings: innings.number, over: 0 };
+  if (latest.over + 1 < state.oversPerInnings) {
+    return { innings: innings.number, over: latest.over + 1 };
+  }
+  return innings.number === 1 ? { innings: 2, over: 0 } : null;
 }
 
 function liveView(innings: InningsState) {

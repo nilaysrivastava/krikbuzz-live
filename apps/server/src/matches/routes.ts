@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentUser } from '../auth/access.ts';
 import type { Sql } from '../db/client.ts';
+import type { Crowd } from '../live/crowd.ts';
 import { matchFrom } from './params.ts';
 import { ballsAfter, listMatches, ScoreReader } from './store.ts';
 import { ballView, matchDetail, matchSummary } from './views.ts';
@@ -17,7 +18,7 @@ const simulateBody = z.object({ next: z.enum(OUTCOMES).optional() }).default({})
 const REPLAY_LIMIT = { max: 600, timeWindow: '1 minute' };
 const NUDGE_LIMIT = { max: 30, timeWindow: '1 minute' };
 
-export function registerMatchRoutes(app: FastifyInstance, sql: Sql): void {
+export function registerMatchRoutes(app: FastifyInstance, sql: Sql, crowd: Crowd): void {
   const scores = new ScoreReader(sql);
 
   app.get('/api/matches', { config: { access: 'public' } }, async () => {
@@ -38,6 +39,7 @@ export function registerMatchRoutes(app: FastifyInstance, sql: Sql): void {
   app.get('/api/matches/:id/balls', replay, async (request) => {
     const match = await matchFrom(sql, request.params);
     const { since } = ballsQuery.parse(request.query);
+    crowd.visit(match.id);
     // The demo never ends, so 0 means "from the start of the current match", not of all time.
     const from = since === 0 ? match.runFirstSeq - 1 : since;
     const balls = await ballsAfter(sql, match.id, from);

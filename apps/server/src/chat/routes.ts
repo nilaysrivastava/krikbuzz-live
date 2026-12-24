@@ -1,27 +1,26 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import type { Ai } from '../ai/ai.ts';
 import { currentUser } from '../auth/access.ts';
 import type { Sql } from '../db/client.ts';
 import { AppError } from '../errors.ts';
 import { SlidingWindow } from '../limits.ts';
 import type { Bus } from '../live/bus.ts';
 import { matchFrom } from '../matches/params.ts';
+import { typedText } from '../words.ts';
 import { breaksRules } from './moderation.ts';
-import { recentMessages, saveMessage } from './store.ts';
+import { secondOpinion } from './second-opinion.ts';
+import { recentMessages, removeMessage, saveMessage } from './store.ts';
 
 const MAX_MESSAGES = 5;
 const WINDOW_MS = 10_000;
 
-/** Control characters, and marks that reverse the direction of text and can disguise a message. */
-const HIDDEN = /[\p{Cc}\u202A-\u202E\u2066-\u2069\uFEFF]+/gu;
-const body = z.object({
-  text: z
-    .string()
-    .max(2_000)
-    .transform((text) => text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim())
-    .pipe(z.string().min(1, 'Write a message first').max(300, 'Keep it under 300 characters')),
-});
+/** How long a fan's message may wait for the model. After that the rules alone decide. */
+const PATIENCE_MS = 1_000;
+
+const body = z.object({ text: typedText('Write a message first') });
 const history = z.object({ before: z.uuid().optional() });
 
 export function registerChatRoutes(
@@ -29,6 +28,7 @@ export function registerChatRoutes(
   sql: Sql,
   bus: Bus,
   redis: Redis | null,
+  ai: Ai,
 ): void {
   const limit = new SlidingWindow({
     redis,
@@ -52,13 +52,30 @@ export function registerChatRoutes(
       throw new AppError(429, 'RATE_LIMITED', `Slow down. Try again in ${seconds} s`);
     }
 
-    if (breaksRules(text)) {
-      request.log.info({ userId: id, matchId: match.id }, 'Chat message blocked');
-      throw new AppError(422, 'MESSAGE_BLOCKED', 'That message breaks the chat rules');
-    }
+    const block = (by: 'rules' | 'ai') => {
+      request.log.info({ userId: id, matchId: match.id, by }, 'Chat message blocked');
+      return new AppError(422, 'MESSAGE_BLOCKED', 'That message breaks the chat rules');
+    };
+    // The rules have the first word and it is final. The model can block more, never allow more.
+    if (breaksRules(text)) throw block('rules');
+    const opinion = secondOpinion(ai, text);
+    const inTime = await Promise.race([opinion, wait(PATIENCE_MS, null, { ref: false })]);
+    if (inTime === 'abuse') throw block('ai');
 
     const message = await saveMessage(sql, match.id, { id, name }, text);
     bus.publish(JSON.stringify({ type: 'chat', ...message }));
+    // Too slow to stop it, but not too late to take it down.
+    if (inTime === null) {
+      void opinion
+        .then(async (late) => {
+          if (late !== 'abuse') return;
+          await removeMessage(sql, message.id);
+          const { id: messageId, matchId } = message;
+          bus.publish(JSON.stringify({ type: 'chat-removed', matchId, messageId }));
+          request.log.info({ userId: id, matchId, by: 'ai' }, 'Chat message removed');
+        })
+        .catch((err) => request.log.error({ err }, 'Could not remove a chat message'));
+    }
     return reply.status(201).send({ message });
   });
 

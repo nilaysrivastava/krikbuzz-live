@@ -1,0 +1,273 @@
+import {
+  applyDelivery,
+  createMatch,
+  seededRandom,
+  simulateDelivery,
+  TEAMS,
+} from '@krikbuzz/engine';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { problemWith } from '../src/commentary/check.ts';
+import { fill, gapsFor, kindOf, LINES, lineFor } from '../src/commentary/lines.ts';
+import { CommentaryWriter } from '../src/commentary/writer.ts';
+import { Crowd } from '../src/live/crowd.ts';
+import { createLogger } from '../src/log.ts';
+import type { BallRow } from '../src/matches/store.ts';
+import { aiWith, createHarness, type Harness, type Json } from './harness.ts';
+import { bowlLive, Fan, type LiveServer, startLiveServer } from './live.harness.ts';
+
+const ball = (over: Partial<BallRow> = {}): BallRow => ({
+  matchId: 'demo',
+  seq: 1,
+  runNo: 1,
+  innings: 1,
+  overNo: 0,
+  ballNo: 1,
+  strikerId: 'comets-3',
+  nonStrikerId: 'comets-1',
+  bowlerId: 'tuskers-10',
+  runsBat: 0,
+  extraType: null,
+  extraRuns: 0,
+  isLegal: true,
+  wicketKind: null,
+  playerOutId: null,
+  fielderId: null,
+  shotAngle: 65,
+  shotDistance: 30,
+  speedKph: 141,
+  scoreRuns: 0,
+  scoreWickets: 0,
+  scoreLegalBalls: 1,
+  createdAt: new Date(),
+  ...over,
+});
+const four = ball({ runsBat: 4, shotDistance: 70 });
+const caught = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
+
+describe('the line written by code', () => {
+  test('exists for every kind of ball, and passes the same check as the model', () => {
+    const [comets, tuskers] = TEAMS;
+    const side = (team = comets) => ({
+      teamId: team?.id ?? '',
+      playerIds: (team?.players ?? []).map(({ id }) => id),
+    });
+    const random = seededRandom(11);
+    const kinds = new Set<string>();
+    for (let match = 0; match < 40; match++) {
+      let state = createMatch([side(comets), side(tuskers)], 20);
+      while (state.status === 'live') {
+        const played = applyDelivery(state, simulateDelivery(state, random));
+        state = played.state;
+        const { wicket, shot, ...rest } = played.ball;
+        const row = ball({
+          ...rest,
+          seq: match * 7 + rest.over + rest.ball,
+          wicketKind: wicket?.kind ?? null,
+          playerOutId: wicket?.playerOutId ?? null,
+          fielderId: wicket?.fielderId ?? null,
+          shotAngle: shot?.angle ?? null,
+          shotDistance: shot?.distance ?? null,
+        });
+        expect(lineFor(row)).toMatch(/^[A-Z].{12,}\.$/);
+        const kind = kindOf(row);
+        kinds.add(kind);
+        for (const line of LINES[kind]) {
+          expect(fill(line, gapsFor(row)), line).not.toBeNull();
+          expect(problemWith(line, row), line).toBeNull();
+        }
+      }
+    }
+    // Every kind came up, so none of them went untested.
+    expect([...kinds].sort()).toEqual(Object.keys(LINES).sort());
+  });
+
+  test('is always the same for the same ball', () => {
+    expect(lineFor(four)).toBe(lineFor({ ...four }));
+    expect(lineFor(ball({ seq: 1 }))).not.toBe(lineFor(ball({ seq: 2 })));
+  });
+});
+
+describe('checking what the model wrote', () => {
+  test.each([
+    ['{batter} leans into it and threads the gap at {zone} for four!', four],
+    ['Too much width from {bowler}, and that races to the boundary.', four],
+    ['{out} goes for glory and {fielder} takes a fine catch at {zone}.', caught],
+    ['Beaten for pace. {bowler} is up at {speed}, and {batter} cannot score.', ball()],
+  ])('lets through: %s', (line, row) => {
+    expect(problemWith(line, row)).toBeNull();
+  });
+
+  test.each<[string, string, BallRow]>([
+    ['a digit', '{batter} hits it for four, and moves to 54.', four],
+    ['a number in words', '{batter} hits a four to bring up fifty.', four],
+    ['a real player', '{batter} plays it like Kohli for four.', four],
+    ['a six that was a four', '{batter} sends it over {zone} for a maximum boundary four.', four],
+    ['a wicket that did not fall', '{batter} is gone, caught at {zone}.', ball()],
+    ['the wrong way of being out', '{out} is bowled by {bowler}.', caught],
+    ['a wicket it forgets to mention', '{batter} plays it towards {zone}.', caught],
+    ['a four it forgets to mention', '{batter} plays it towards {zone}.', four],
+    ['a field position of its own', '{batter} finds the gap at midwicket for four.', four],
+    ['something about earlier balls', 'Another four from {batter}, through {zone}.', four],
+    ['a dropped catch', '{fielder} drops it, and {batter} gets four.', four],
+    ['a gap that does not exist', '{batter} hits it for four, says {umpire}.', four],
+    ['a gap this ball does not have', '{batter} hits it {distance} for four.', four],
+    ['markup', '{batter} hits <b>four</b> through {zone}.', four],
+    ['a link', '{batter} hits four, see https://x.co', four],
+    ['nothing much', 'Four.', four],
+    ['too much', `Four. ${'What a shot that was. '.repeat(12)}`, four],
+  ])('refuses %s', (_, line, row) => {
+    expect(problemWith(line, row)).not.toBeNull();
+  });
+});
+
+describe('writing for a live match', () => {
+  let h: Harness;
+  let server: LiveServer;
+  let crowd: Crowd;
+  let writer: CommentaryWriter;
+  beforeAll(async () => {
+    h = await createHarness({}, { withModel: true });
+  });
+  afterAll(() => h.close());
+  beforeEach(async () => {
+    server = await startLiveServer(h);
+    crowd = new Crowd(server.bus);
+    const log = createLogger(h.config);
+    writer = new CommentaryWriter({
+      ai: aiWith(h.model, h.sql, h.config),
+      sql: h.sql,
+      bus: server.bus,
+      crowd,
+      log,
+    });
+    h.model.requests.length = 0;
+    return () => server.stop();
+  });
+
+  const LINE = 'Up steps {bowler}, and here is what {batter} makes of it.';
+  const echo = (input: Json) => ({
+    lines: input.map(({ id }: Json) => ({ id, line: LINE })),
+  });
+  /** Bowls a ball where nothing special happens, so that `LINE` is true of it. */
+  async function plainBall(): Promise<BallRow> {
+    await h.sql`update matches set next_outcome = 'dot' where id = 'demo'`;
+    const seq = await bowlLive(h, server.bus, 1);
+    const [row] = await h.sql<BallRow[]>`
+      select * from balls where match_id = 'demo' and seq = ${seq}`;
+    if (!row) throw new Error('No ball');
+    return row;
+  }
+  const fetched = async (seq: number) =>
+    (await h.call('GET', `/api/matches/demo/balls?since=${seq - 1}`)).body.balls[0];
+
+  test('replaces the line for fans watching, for the API, and for fans who arrive later', async () => {
+    h.model.reply = echo;
+    const fan = await Fan.watch(server);
+    crowd.report('demo', 1);
+    const row = await plainBall();
+    await fan.reaches(row.seq);
+    const before = fan.messages.find((m) => m.type === 'ball' && m.seq === row.seq);
+    expect(before).toMatchObject({ commentary: lineFor(row), commentaryBy: 'code' });
+
+    writer.add(row);
+    await fan.until(() => fan.messages.some(({ type }) => type === 'commentary'));
+    const text = fill(LINE, gapsFor(row));
+    const message = fan.messages.find(({ type }) => type === 'commentary');
+    expect(message).toEqual({
+      type: 'commentary',
+      matchId: 'demo',
+      ballSeq: row.seq,
+      text,
+      by: 'ai',
+    });
+
+    expect(await fetched(row.seq)).toMatchObject({ commentary: text, commentaryBy: 'ai' });
+    const late = await Fan.watch(server, row.seq - 1);
+    await late.reaches(row.seq);
+    expect(late.messages.find(({ seq }) => seq === row.seq)).toMatchObject({
+      commentary: text,
+      commentaryBy: 'ai',
+    });
+    await Promise.all([fan.leave(), late.leave()]);
+  });
+
+  test('keeps the line written by code when the model gets it wrong', async () => {
+    h.model.reply = (input) => ({
+      lines: [{ id: input[0].id, line: 'Six! {batter} has 99 now.' }],
+    });
+    crowd.report('demo', 1);
+    const row = await plainBall();
+    writer.add(row);
+    await writer.idle();
+    expect(h.model.requests).toHaveLength(1);
+    expect(await fetched(row.seq)).toMatchObject({
+      commentary: lineFor(row),
+      commentaryBy: 'code',
+    });
+  });
+
+  test('costs nothing when nobody is there, but a visit through the API counts as someone', async () => {
+    h.model.reply = echo;
+    writer.add(await plainBall());
+    await writer.idle();
+    expect(h.model.requests).toHaveLength(0);
+
+    crowd.visit('demo');
+    writer.add(await plainBall());
+    await writer.idle();
+    expect(h.model.requests).toHaveLength(1);
+  });
+
+  test('writes balls together when the model is slower than the match, and skips old ones', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    h.model.reply = async (input) => {
+      await slow;
+      return echo(input);
+    };
+    crowd.report('demo', 1);
+    const rows: BallRow[] = [];
+    for (let i = 0; i < 12; i++) rows.push(await plainBall());
+    for (const row of rows) writer.add(row);
+    release();
+    await writer.idle();
+    const sizes = h.model.requests.map(({ input }) => JSON.parse(input).length);
+    expect(sizes).toEqual([1, 4, 4]);
+    // The first went out alone. Of the other eleven, the newest eight were still worth writing.
+    const by = await Promise.all(rows.map(async ({ seq }) => (await fetched(seq)).commentaryBy));
+    expect(by.map((who) => (who === 'ai' ? 1 : 0))).toEqual([1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  test('tells the model about the ball and nothing else', async () => {
+    h.model.reply = echo;
+    crowd.report('demo', 1);
+    writer.add(await plainBall());
+    await writer.idle();
+    const input = JSON.parse(h.model.requests[0]?.input ?? '[]');
+    expect(Object.keys(input[0]).sort()).toEqual([
+      'batHand',
+      'bowling',
+      'event',
+      'example',
+      'gaps',
+      'id',
+    ]);
+  });
+
+  test('ignores lines for balls it did not ask about', async () => {
+    h.model.reply = () => ({
+      lines: [
+        { id: 7, line: LINE },
+        { id: 0, line: LINE },
+        { id: -1, line: LINE },
+      ],
+    });
+    crowd.report('demo', 1);
+    const row = await plainBall();
+    writer.add(row);
+    await writer.idle();
+    expect((await fetched(row.seq)).commentaryBy).toBe('code');
+  });
+});

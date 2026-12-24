@@ -73,6 +73,21 @@ export class Room {
     void this.inOrder(() => this.catchUp());
   }
 
+  /**
+   * Passes on a line of commentary, and puts it on the ball in memory too, so that fans who arrive
+   * later get the ball with its final line. It waits its turn behind any balls still being added.
+   */
+  addCommentary(ballSeq: number, text: string, message: string): Promise<void> {
+    return this.inOrder(async () => {
+      const ball = this.recent.find(({ seq }) => seq === ballSeq);
+      if (ball) {
+        const withLine = { ...JSON.parse(ball.text), commentary: text, commentaryBy: 'ai' };
+        ball.text = JSON.stringify(withLine);
+      }
+      this.broadcast(message);
+    });
+  }
+
   /** Sends something that is not a ball, such as a chat message. */
   broadcast(text: string): void {
     for (const client of this.clients) if (client.live) client.send(text);
@@ -84,7 +99,7 @@ export class Room {
    * `since` is the last seq they have. 0 means from the start of the current match, and null means
    * only new balls.
    */
-  async admit(client: Client, since: number | null): Promise<void> {
+  async admit(client: Client, since: number | null, watching = 0): Promise<void> {
     await this.queue;
     // A fan arriving from another server can be a moment ahead of this one. Catch up first, or they
     // would be sent the same ball twice.
@@ -94,7 +109,7 @@ export class Room {
 
     let cursor = this.startingPoint(since);
     const { matchId, lastSeq } = this;
-    client.send(JSON.stringify({ type: 'hello', matchId, lastSeq, from: cursor }));
+    client.send(JSON.stringify({ type: 'hello', matchId, lastSeq, from: cursor, watching }));
 
     // Balls too old to be in memory come from the database, a page at a time.
     while (client.open && cursor + 1 < this.oldestInMemory()) {

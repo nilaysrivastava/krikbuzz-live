@@ -21,6 +21,8 @@ const ZONES: readonly { until: number; name: string }[] = [
   { until: 360, name: 'long on' },
 ];
 
+export const ZONE_NAMES: readonly string[] = ZONES.map((zone) => zone.name);
+
 /** Names the part of the ground a shot went to. A left-hander's field is the mirror image. */
 export function zoneFor(angle: number, hand: BatHand): string {
   const normalised = ((angle % 360) + 360) % 360;

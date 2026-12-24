@@ -1,8 +1,10 @@
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import type { Ai } from './ai/ai.ts';
 import type { Push } from './alerts/push.ts';
 import { registerAlertRoutes } from './alerts/routes.ts';
+import { registerAskRoute } from './ask/routes.ts';
 import { registerAccessControl } from './auth/access.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { registerChatRoutes } from './chat/routes.ts';
@@ -10,8 +12,10 @@ import type { Config } from './config.ts';
 import type { Sql } from './db/client.ts';
 import { registerErrorHandling } from './errors.ts';
 import { type Bus, connectRedis } from './live/bus.ts';
+import type { Crowd } from './live/crowd.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
 import { registerPredictionRoutes } from './predictions/routes.ts';
+import { registerSummaryRoute } from './summary/routes.ts';
 import { PAGE_POLICY, serveWebApp } from './web.ts';
 
 /** If the demo has not had a ball for this long, something is wrong. */
@@ -23,9 +27,12 @@ interface Parts {
   bus: Bus;
   log: FastifyBaseLogger;
   push: Push;
+  ai: Ai;
+  crowd: Crowd;
 }
 
-export async function buildApp({ config, sql, bus, log, push }: Parts): Promise<FastifyInstance> {
+export async function buildApp(parts: Parts): Promise<FastifyInstance> {
+  const { config, sql, bus, log, push, ai, crowd } = parts;
   const hops = config.TRUST_PROXY_HOPS;
   const app = Fastify({
     // Believe only our own proxies about who the caller is, never the caller.
@@ -67,9 +74,11 @@ export async function buildApp({ config, sql, bus, log, push }: Parts): Promise<
   });
 
   registerAuthRoutes(app, sql);
-  registerMatchRoutes(app, sql);
+  registerMatchRoutes(app, sql, crowd);
   registerPredictionRoutes(app, sql);
-  registerChatRoutes(app, sql, bus, redis);
+  registerChatRoutes(app, sql, bus, redis, ai);
+  registerAskRoute(app, sql, ai);
+  registerSummaryRoute(app, sql);
   registerAlertRoutes(app, sql, push);
   await serveWebApp(app, config.WEB_FOLDER);
   return app;

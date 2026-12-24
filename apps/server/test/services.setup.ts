@@ -26,8 +26,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
     password: 'postgres',
     persistent: false,
     initdbFlags: ['--encoding=UTF8', '--locale=C'],
-    // Nothing here outlives the run, so skip waiting for the disk.
-    postgresFlags: ['-c', 'fsync=off', '-c', 'synchronous_commit=off'],
+    // Nothing here outlives the run, so skip waiting for the disk. Every test file opens its own
+    // pools, and together they pass the usual limit of 100 connections.
+    postgresFlags: ['-c', 'max_connections=300', '-c', 'fsync=off', '-c', 'synchronous_commit=off'],
     onLog: () => {},
   });
   await postgres.initialise();

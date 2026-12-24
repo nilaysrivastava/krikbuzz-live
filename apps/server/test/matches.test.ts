@@ -104,7 +104,7 @@ describe('the ball sequence', () => {
   test('the same secret gives the same match, and a different secret does not', async () => {
     const other = await createHarness();
     const outcomes = async (secret: string) => {
-      await other.sql`truncate balls`;
+      await other.sql`delete from balls`;
       await other.sql`
         update matches set run_no = 0, batting_first_id = null, last_seq = 0, run_first_seq = 1
         where id = 'demo'`;

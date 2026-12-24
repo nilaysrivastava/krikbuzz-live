@@ -13,6 +13,8 @@ const schema = z.object({
   SIM_SECRET: z.string().min(32),
   /** The brief asks for a ball at least every 3 seconds, so this may never be set higher. */
   BALL_INTERVAL_MS: z.coerce.number().int().min(10).max(3000).default(2500),
+  /** The most to spend on the language model in a day, in US dollars. */
+  AI_DAILY_BUDGET_USD: z.coerce.number().min(0).max(50).default(1),
   /** The built web app. If it is missing, the server runs as an API only. */
   WEB_FOLDER: z.string().default(fileURLToPath(new URL('../../web/dist', import.meta.url))),
   /** How many reverse proxies sit in front of the app. Wrong values let clients fake their IP. */

@@ -61,6 +61,21 @@ describe.skipIf(!redisUrl)('two servers', () => {
     await second.leave();
   });
 
+  test('fans on both servers are told how many are watching in all', async () => {
+    const fans = await Promise.all([a, a, b].map((server) => Fan.watch(server)));
+    const told = (count: number) => (fan: Fan) =>
+      fan.until(() => fan.messages.findLast(({ type }) => type === 'watching')?.count === count);
+    await Promise.all(fans.map(told(3)));
+    const [first, ...rest] = fans;
+    await first?.leave();
+    await Promise.all(rest.map(told(2)));
+    // What servers say to each other stays between them.
+    for (const fan of fans) expect(fan.messages.some(({ type }) => type === 'crowd')).toBe(false);
+    const late = await Fan.watch(b);
+    expect(late.messages[0]).toMatchObject({ type: 'hello', watching: 2 });
+    await Promise.all([...rest, late].map((fan) => fan.leave()));
+  });
+
   test('losing Redis for a while loses no balls', async () => {
     const before = await bowlLive(h, a.bus, 1);
     const fan = await Fan.watch(b, before);

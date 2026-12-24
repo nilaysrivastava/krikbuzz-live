@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import postgres from 'postgres';
 import { inject } from 'vitest';
+import { Ai } from '../src/ai/ai.ts';
+import type { Model, ModelReply, ModelRequest } from '../src/ai/model.ts';
 import type { Alert, Delivery, Push } from '../src/alerts/push.ts';
 import { buildApp as build } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
@@ -9,6 +11,7 @@ import { connect, type Sql } from '../src/db/client.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { seed } from '../src/db/seed.ts';
 import { type Bus, LocalBus } from '../src/live/bus.ts';
+import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
 import type { Snapshot } from '../src/matches/store.ts';
 import { playNextBall } from '../src/simulator/play-ball.ts';
@@ -25,9 +28,29 @@ export type Json = any;
 export function buildApp(
   config: Config,
   sql: Sql,
-  { bus = new LocalBus(), push = new FakePush() }: { bus?: Bus; push?: Push } = {},
+  parts: { bus?: Bus; push?: Push; ai?: Ai; crowd?: Crowd } = {},
 ) {
-  return build({ config, sql, bus, push, log: createLogger(config) });
+  const { bus = new LocalBus(), push = new FakePush() } = parts;
+  const { ai = aiWith(null, sql, config), crowd = new Crowd(bus) } = parts;
+  return build({ config, sql, bus, push, ai, crowd, log: createLogger(config) });
+}
+
+export const aiWith = (model: Model | null, sql: Sql, config: Config) =>
+  new Ai({ model, sql, log: createLogger(config), dailyBudgetUsd: config.AI_DAILY_BUDGET_USD });
+
+/** Stands in for the language model. Each test says what it replies, which can be nonsense. */
+export class FakeModel implements Model {
+  readonly name = 'fake';
+  readonly price = { input: 1, output: 2 };
+  readonly requests: ModelRequest[] = [];
+  /** Gets the parsed input. Throw to fail, or never resolve to be too slow. */
+  reply: (input: Json) => unknown = () => ({});
+
+  async generate(request: ModelRequest): Promise<ModelReply> {
+    this.requests.push(request);
+    const output = await this.reply(JSON.parse(request.input));
+    return { output, inputTokens: 100, outputTokens: 10 };
+  }
 }
 
 /** Stands in for Google's and Apple's push services, which tests must not contact. */
@@ -49,6 +72,9 @@ export interface Harness {
   config: Config;
   memory: Map<string, Snapshot>;
   push: FakePush;
+  /** Connected only if the harness was made with it. */
+  model: FakeModel;
+  bus: LocalBus;
   /** Bowls balls straight away, with no timers involved. */
   bowl: (count: number, matchId?: string) => Promise<void>;
   call: (
@@ -61,7 +87,10 @@ export interface Harness {
 }
 
 /** A full copy of the server on its own empty database. */
-export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<Harness> {
+export async function createHarness(
+  settings: NodeJS.ProcessEnv = {},
+  { withModel = false } = {},
+): Promise<Harness> {
   const server = inject('postgresUrl');
   const name = `test_${randomBytes(6).toString('hex')}`;
   const root = postgres(`${server}/postgres`, { max: 1 });
@@ -83,7 +112,10 @@ export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<H
   await migrate(sql);
   await seed(sql, config);
   const push = new FakePush();
-  const app = await buildApp(config, sql, { push });
+  const model = new FakeModel();
+  const bus = new LocalBus();
+  const ai = aiWith(withModel ? model : null, sql, config);
+  const app = await buildApp(config, sql, { push, bus, ai });
   const memory = new Map<string, Snapshot>();
 
   const call: Harness['call'] = async (method, url, { token, body } = {}) => {
@@ -105,6 +137,8 @@ export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<H
     config,
     memory,
     push,
+    model,
+    bus,
     call,
     bowl: async (count, matchId = 'demo') => {
       for (let i = 0; i < count; i++) await playNextBall(sql, SECRET, matchId, memory);

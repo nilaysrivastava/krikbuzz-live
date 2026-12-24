@@ -1,0 +1,58 @@
+import { currentInnings, formatOvers } from '@krikbuzz/engine';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Ai } from '../ai/ai.ts';
+import type { Sql } from '../db/client.ts';
+import { matchFrom } from '../matches/params.ts';
+import { ballsAfter, ScoreReader } from '../matches/store.ts';
+import { typedText } from '../words.ts';
+import { type Remembered, routeByAi } from './route-by-ai.ts';
+import { answerTo } from './topics.ts';
+import { understand } from './understand.ts';
+
+const body = z.object({ question: typedText('Ask a question first') });
+/** Per address. Enough for a room full of testers. The model has its own limit, the daily budget. */
+const LIMIT = { max: 200, timeWindow: '1 minute' };
+
+const FUTURE =
+  /\b(will|would|should|going to|gonna|predict\w*|chances?|probab\w*|likely|expect\w*|next (over|ball) (be|go))\b/i;
+const TRY_THESE = ['Who is the top scorer?', 'What do they need to win?', 'Who has most wickets?'];
+
+export function registerAskRoute(app: FastifyInstance, sql: Sql, ai: Ai): void {
+  const scores = new ScoreReader(sql);
+  const remembered: Remembered = new Map();
+
+  // Open to everyone, so a fan can ask before deciding to sign up.
+  const open = { config: { access: 'public', rateLimit: LIMIT } } as const;
+  app.post('/api/matches/:id/ask', open, async (request) => {
+    await matchFrom(sql, request.params); // A 404 before anything is spent.
+    const { question } = body.parse(request.body);
+    const asked = understand(question) ?? (await routeByAi(ai, question, remembered));
+
+    // Read only now, so that the answer is up to date even if the model took a while.
+    const match = await matchFrom(sql, request.params);
+    const state = await scores.read(match);
+    if (!state) return refusal('This match has not started yet, so there is nothing to look up.');
+    if (!asked) {
+      request.log.info({ matchId: match.id }, 'Question refused');
+      return refusal(
+        FUTURE.test(question)
+          ? 'I only know what has already happened in this match, so I cannot say what comes next.'
+          : 'I cannot answer that from the scorecard of this match, and I will not guess.',
+      );
+    }
+
+    const balls = await ballsAfter(sql, match.id, match.runFirstSeq - 1, match.lastSeq);
+    const facts = { match, state, balls };
+    const { number, legalBalls } = currentInnings(state);
+    return {
+      answer: asked.map(({ topic, subject }) => answerTo(topic, facts, subject)).join(' '),
+      answered: true,
+      topics: asked.map(({ topic }) => topic),
+      /** Which ball the answer goes up to. A new one arrives every few seconds. */
+      asOf: { seq: match.lastSeq, innings: number, overs: formatOvers(legalBalls) },
+    };
+  });
+}
+
+const refusal = (answer: string) => ({ answer, answered: false, tryThese: TRY_THESE });

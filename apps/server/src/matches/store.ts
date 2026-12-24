@@ -55,6 +55,8 @@ export interface BallRow {
   scoreWickets: number;
   scoreLegalBalls: number;
   createdAt: Date;
+  /** The line written by the model, if there is one yet. */
+  commentary?: string | null;
 }
 
 export async function listMatches(sql: Queryable): Promise<MatchRow[]> {
@@ -75,9 +77,10 @@ export async function ballsAfter(
   limit: number | null = null,
 ): Promise<BallRow[]> {
   return sql<BallRow[]>`
-    select * from balls
-    where match_id = ${matchId} and seq > ${seq} and seq <= ${upTo}
-    order by seq
+    select b.*, c.text as commentary
+    from balls b left join commentary c on c.match_id = b.match_id and c.seq = b.seq
+    where b.match_id = ${matchId} and b.seq > ${seq} and b.seq <= ${upTo}
+    order by b.seq
     limit ${limit}`;
 }
 

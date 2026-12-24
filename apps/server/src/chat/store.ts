@@ -39,6 +39,10 @@ export async function saveMessage(
   return toMessage(row);
 }
 
+export async function removeMessage(sql: Queryable, id: string): Promise<void> {
+  await sql`delete from chat_messages where id = ${id}`;
+}
+
 /** The newest messages, oldest first. Pass `before` to page back through older ones. */
 export async function recentMessages(
   sql: Queryable,

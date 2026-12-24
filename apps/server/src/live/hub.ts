@@ -3,12 +3,15 @@ import type { WebSocket } from 'ws';
 import type { Queryable } from '../db/client.ts';
 import type { Bus } from './bus.ts';
 import { Client } from './client.ts';
+import { Crowd } from './crowd.ts';
 import { Room } from './room.ts';
 
 interface Options {
   sql: Queryable;
   bus: Bus;
   log: FastifyBaseLogger;
+  /** Shared with the parts that need to know whether anyone is watching. */
+  crowd?: Crowd;
   /** Balls each room keeps in memory. Tests make this small to exercise the database path. */
   keepInMemory?: number;
 }
@@ -17,6 +20,7 @@ const CHECK_EVERY_MS = 500;
 /** With a working bus, this much silence means a message was lost. Balls are 2.5 s apart. */
 const QUIET_MS = 3_000;
 const PING_EVERY_MS = 25_000;
+const COUNT_EVERY_MS = 2_000;
 /** Close code for "the server is restarting, reconnect". */
 const SERVICE_RESTART = 1012;
 
@@ -25,13 +29,18 @@ export class Hub {
   private readonly options: Options;
   private readonly rooms = new Map<string, Room>();
   private readonly timers: NodeJS.Timeout[] = [];
+  private readonly crowd: Crowd;
+  /** The number each room was last told. */
+  private readonly told = new Map<string, number>();
 
   constructor(options: Options) {
     this.options = options;
+    this.crowd = options.crowd ?? new Crowd(options.bus);
     options.bus.onMessage((message) => this.receive(message));
     this.timers.push(
       setInterval(() => this.checkForMissedBalls(), CHECK_EVERY_MS),
       setInterval(() => this.checkConnections(), PING_EVERY_MS),
+      setInterval(() => this.countFans(), COUNT_EVERY_MS),
     );
   }
 
@@ -57,7 +66,7 @@ export class Hub {
     const client = new Client(socket);
     socket.on('close', () => room.clients.delete(client));
     socket.on('error', () => socket.terminate());
-    room.admit(client, since).catch((err) => {
+    room.admit(client, since, this.crowd.watching(room.matchId)).catch((err) => {
       this.options.log.error({ err, matchId: room.matchId }, 'Could not replay the feed');
       client.close(SERVICE_RESTART, 'Please reconnect');
     });
@@ -78,16 +87,30 @@ export class Hub {
   }
 
   private receive(message: string): void {
-    const { type, matchId, seq, run } = JSON.parse(message);
+    const { type, matchId, seq, run, ballSeq, text } = JSON.parse(message);
+    if (type === 'crowd') return; // Between servers only.
     const room = this.rooms.get(matchId);
     if (!room) return; // Nobody here is watching that match.
     if (type === 'ball') void room.offer(seq, run, message);
+    else if (type === 'commentary') void room.addCommentary(ballSeq, text, message);
     else room.broadcast(message);
   }
 
   private checkForMissedBalls(): void {
     const quietFor = this.options.bus.healthy ? QUIET_MS : CHECK_EVERY_MS;
     for (const room of this.rooms.values()) room.checkForMissed(quietFor);
+  }
+
+  /** Tells the other servers how many fans are here, and fans how many are watching in all. */
+  private countFans(): void {
+    for (const room of this.rooms.values()) {
+      const { matchId, clients } = room;
+      this.crowd.report(matchId, clients.size);
+      const count = this.crowd.watching(matchId);
+      if (this.told.get(matchId) === count) continue;
+      this.told.set(matchId, count);
+      room.broadcast(JSON.stringify({ type: 'watching', matchId, count }));
+    }
   }
 
   private checkConnections(): void {

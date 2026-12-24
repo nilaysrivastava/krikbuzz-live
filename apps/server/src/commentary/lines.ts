@@ -114,12 +114,14 @@ export function kindOf(ball: BallRow): keyof typeof LINES {
   return (['dot', 'one', 'two', 'three', 'four', 'four', 'six'] as const)[runsBat] ?? 'dot';
 }
 
+/** Picks one of the lines for a ball, with its gaps still open. The same ball always gets the same. */
+export function openLineFor(ball: BallRow): string {
+  const lines: readonly string[] = LINES[kindOf(ball)];
+  return lines[ball.seq % lines.length] ?? '';
+}
+
 /**
  * One line for a ball, written by code. Every ball goes out with one, so there is always
- * commentary, however slow or broken the model is. The same ball always gets the same line.
+ * commentary, however slow or broken the model is.
  */
-export function lineFor(ball: BallRow): string {
-  const lines: readonly string[] = LINES[kindOf(ball)];
-  const line = lines[ball.seq % lines.length] ?? '';
-  return fill(line, gapsFor(ball)) ?? '';
-}
+export const lineFor = (ball: BallRow): string => fill(openLineFor(ball), gapsFor(ball)) ?? '';

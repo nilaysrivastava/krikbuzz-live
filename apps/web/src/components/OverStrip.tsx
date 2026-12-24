@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import { useLive } from '@/lib/live';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/ui/states';
+import { Commentary } from './Commentary';
 import { KIND_COLOURS, kindOf, symbolOf } from './symbols';
 
 /** The balls of the current over, with empty places for those still to come. */
@@ -45,6 +46,10 @@ export function OverStrip() {
           />
         ))}
       </ol>
+      {/* Room for the longest line, so the page does not jump with every ball. */}
+      <div className="mt-3 min-h-[3lh] text-[17px] leading-snug lg:min-h-[2lh]">
+        <Commentary ball={last} />
+      </div>
     </>
   );
 }

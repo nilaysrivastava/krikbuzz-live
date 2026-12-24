@@ -25,7 +25,11 @@ export const useChat = create<ChatStore>()((set, get) => ({
     set({ error: null });
     try {
       const { messages } = await api<{ messages: ChatMessage[] }>('GET', '/matches/demo/chat');
-      set({ messages: merge(get().messages ?? [], messages) });
+      // Anything the server left out of this stretch was removed while we were away.
+      const oldest = messages[0]?.id ?? '';
+      const newest = messages.at(-1)?.id ?? '';
+      const outside = (get().messages ?? []).filter(({ id }) => id < oldest || id > newest);
+      set({ messages: merge(outside, messages) });
     } catch (error) {
       if (!get().messages) set({ error: messageOf(error) });
     }
@@ -38,6 +42,12 @@ export const useChat = create<ChatStore>()((set, get) => ({
 
 onLive('chat', (message) => {
   useChat.setState(({ messages }) => ({ messages: merge(messages ?? [], [message]) }));
+});
+// Moderation can take a message down a few seconds after it appeared.
+onLive('chat-removed', ({ messageId }) => {
+  useChat.setState(({ messages }) => ({
+    messages: messages?.filter(({ id }) => id !== messageId) ?? null,
+  }));
 });
 // What was said while we were away.
 onReturn(() => void useChat.getState().load());

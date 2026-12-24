@@ -2,6 +2,7 @@ import { teamById } from '@krikbuzz/engine';
 import { create } from 'zustand';
 import type { ChatMessage } from '../../../server/src/chat/store.ts';
 import type { Standing } from '../../../server/src/predictions/store.ts';
+import type { InningsSummary } from '../../../server/src/summary/store.ts';
 import { shotTiming } from '../ground/timing.ts';
 import { api, messageOf } from './api.ts';
 import { type ConnectionStatus, LiveConnection } from './connection.ts';
@@ -39,6 +40,10 @@ interface LiveStore {
   /** The ball now being drawn on the ground. */
   inPlay: Ball | null;
   lastOver: OverResult | null;
+  /** Lines from the model that came after their ball, by the ball's seq. */
+  lines: Record<number, string>;
+  /** Fans watching right now, on every server. Null until we are told. */
+  watching: number | null;
   load: () => Promise<void>;
 }
 
@@ -50,6 +55,8 @@ export const useLive = create<LiveStore>()((set, get) => ({
   newest: null,
   inPlay: null,
   lastOver: null,
+  lines: {},
+  watching: null,
   load: async () => {
     set({ error: null });
     const saved = get().view ? null : readSavedMatch();
@@ -78,6 +85,8 @@ export type LiveEventMap = {
   chat: ChatMessage;
   leaderboard: { leaderboard: Standing[] };
   over: OverResult;
+  summary: InningsSummary;
+  'chat-removed': { messageId: string };
 };
 export function onLive<K extends keyof LiveEventMap>(
   type: K,
@@ -126,7 +135,24 @@ function show(view: MatchView): void {
   const team = teamById(view.state.innings.at(-1)?.battingTeamId ?? 'comets');
   document.documentElement.style.setProperty('--team', team.color);
   useLive.setState({ view });
-  if (info) saveMatch(view, info.oversPerInnings);
+  if (info) saveMatch(withLines(view), info.oversPerInnings);
+}
+
+/** About one match of balls. */
+const KEEP_LINES = 300;
+function addLine(seq: number, text: string): void {
+  const kept = Object.entries(useLive.getState().lines).slice(-KEEP_LINES);
+  useLive.setState({ lines: { ...Object.fromEntries(kept), [seq]: text } });
+}
+
+/** Puts late lines on their balls, for the copy saved on the device. */
+function withLines(view: MatchView): MatchView {
+  const { lines } = useLive.getState();
+  const balls = view.balls.map((ball) => {
+    const commentary = lines[ball.seq];
+    return commentary ? { ...ball, commentary, commentaryBy: 'ai' as const } : ball;
+  });
+  return { ...view, balls };
 }
 
 function onBall(ball: Ball): void {
@@ -161,6 +187,7 @@ const connection = new LiveConnection({
         // The server is behind what we have, so its history was reset. Start afresh.
         if (latest && message.from < latest.lastSeq) latest = null;
         replayUntil = message.lastSeq;
+        if (message.watching) useLive.setState({ watching: message.watching });
         // The page was opened offline, so it has not had these yet.
         if (!useLive.getState().info) void useLive.getState().load();
         return;
@@ -169,6 +196,11 @@ const connection = new LiveConnection({
         return;
       case 'ball':
         return onBall(message);
+      case 'commentary':
+        return addLine(message.ballSeq, message.text);
+      case 'watching':
+        useLive.setState({ watching: message.count });
+        return;
       case 'over':
         useLive.setState({ lastOver: message });
     }
@@ -179,7 +211,7 @@ const connection = new LiveConnection({
 function saveNow(): void {
   // The newest, not the one on show: a ball in the air has still been bowled.
   const { newest, info } = useLive.getState();
-  if (newest && info) saveMatch(newest, info.oversPerInnings, true);
+  if (newest && info) saveMatch(withLines(newest), info.oversPerInnings, true);
 }
 // Phones close a hidden page without warning, so save when it is hidden, not when it closes.
 document.addEventListener('visibilitychange', () => document.hidden && saveNow());

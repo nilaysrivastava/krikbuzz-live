@@ -16,7 +16,11 @@ const LIMIT = { max: 200, timeWindow: '1 minute' };
 
 const FUTURE =
   /\b(will|would|should|going to|gonna|predict\w*|chances?|probab\w*|likely|expect\w*|next (over|ball) (be|go))\b/i;
-const TRY_THESE = ['Who is the top scorer?', 'What do they need to win?', 'Who has most wickets?'];
+export const TRY_THESE = [
+  'Who is the top scorer?',
+  'What do they need to win?',
+  'Who has most wickets?',
+];
 
 export function registerAskRoute(app: FastifyInstance, sql: Sql, ai: Ai): void {
   const scores = new ScoreReader(sql);

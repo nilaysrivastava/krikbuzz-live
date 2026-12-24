@@ -1,5 +1,5 @@
 import type { Outcome } from '@krikbuzz/engine';
-import { LogOut } from 'lucide-react';
+import { Eye, LogOut } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { toast } from 'sonner';
 import { api, messageOf } from '@/lib/api';
@@ -17,6 +17,7 @@ const STATUS = {
 
 export function Header() {
   const status = useLive((live) => live.status);
+  const watching = useLive((live) => live.watching);
   const { user, open } = useSession();
   return (
     <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 bg-linear-to-b from-deep/90 to-transparent px-4 pt-[max(12px,env(safe-area-inset-top))] pb-2 lg:from-transparent lg:px-8 lg:pt-4">
@@ -36,6 +37,13 @@ export function Header() {
           )}
         />
         {STATUS[status]}
+        {status === 'live' && watching !== null && (
+          <span className="flex items-center gap-1 text-mute tabular-nums">
+            <Eye aria-hidden="true" className="size-3.5" />
+            {watching.toLocaleString()}
+            <span className="sr-only">watching</span>
+          </span>
+        )}
       </p>
       <div className="ml-auto">
         {user ? (

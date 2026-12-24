@@ -1,9 +1,10 @@
-import { ClipboardList, MessageCircle, Radio, Target } from 'lucide-react';
+import { CircleQuestionMark, ClipboardList, MessageCircle, Radio, Target } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { AlertButton } from './components/AlertButton';
 import { Announcer } from './components/Announcer';
+import { Ask } from './components/Ask';
 import { Chat } from './components/Chat';
 import { Crease } from './components/Crease';
 import { Feed } from './components/Feed';
@@ -15,6 +16,7 @@ import { OverStrip } from './components/OverStrip';
 import { Predict } from './components/Predict';
 import { Scorecard } from './components/Scorecard';
 import { Stage } from './components/Stage';
+import { Summary } from './components/Summary';
 import { useLive } from './lib/live';
 import { useSession } from './lib/session';
 import { cn } from './lib/utils';
@@ -24,6 +26,7 @@ const TABS = [
   { id: 'live', label: 'Live', Icon: Radio },
   { id: 'predict', label: 'Predict', Icon: Target },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
+  { id: 'ask', label: 'Ask', Icon: CircleQuestionMark },
   { id: 'card', label: 'Card', Icon: ClipboardList },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -59,6 +62,12 @@ export function App() {
               </Panel>
               <Panel on={['live', 'predict']} tab={tab} label="This over">
                 <OverStrip />
+              </Panel>
+              <Panel on={['ask']} tab={tab} label="Ask the match">
+                <Ask />
+              </Panel>
+              <Panel on={['live']} tab={tab} label="Last innings" className="empty:hidden">
+                <Summary />
               </Panel>
               <Panel on={['card']} tab={tab} label="Scorecard">
                 <Scorecard />
@@ -96,11 +105,11 @@ export function App() {
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-deep px-1.5 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] lg:hidden"
       >
-        <div className="relative grid grid-cols-4">
+        <div className="relative grid grid-cols-5">
           <span
             aria-hidden="true"
             style={{ translate: `${TABS.findIndex(({ id }) => id === tab) * 100}%` }}
-            className="absolute inset-y-0 left-0 w-1/4 rounded-xl bg-team transition-[translate] duration-300 ease-out"
+            className="absolute inset-y-0 left-0 w-1/5 rounded-xl bg-team transition-[translate] duration-300 ease-out"
           />
           {TABS.map(({ id, label, Icon }) => (
             <button
@@ -121,7 +130,7 @@ export function App() {
       </nav>
       <LoginDialog />
       <Announcer />
-      <Toaster theme="dark" position="top-center" richColors />
+      <Toaster theme="dark" position="top-center" richColors style={{ fontFamily: 'inherit' }} />
     </MotionConfig>
   );
 }

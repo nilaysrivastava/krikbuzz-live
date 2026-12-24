@@ -1,5 +1,7 @@
 import { runRate, TEAMS } from '@krikbuzz/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { IDEAS } from '../../web/src/lib/ideas.ts';
+import { TRY_THESE } from '../src/ask/routes.ts';
 import { TOPIC_NAMES } from '../src/ask/topics.ts';
 import { understand } from '../src/ask/understand.ts';
 import { createHarness, type Harness, type Json } from './harness.ts';
@@ -169,6 +171,10 @@ describe('reading a question with rules', () => {
       }
     }
     expect(Object.keys(ASKED).sort()).toEqual([...TOPIC_NAMES].sort());
+  });
+
+  test('understands every question that the page suggests', () => {
+    for (const idea of [...IDEAS, ...TRY_THESE]) expect(understand(idea), idea).not.toBeNull();
   });
 
   test('gives up on anything it does not fully understand', () => {

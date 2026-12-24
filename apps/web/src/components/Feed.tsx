@@ -4,7 +4,8 @@ import { useLive } from '@/lib/live';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Skeleton } from '@/ui/states';
-import { describe, KIND_COLOURS, kindOf, symbolOf } from './symbols';
+import { Commentary } from './Commentary';
+import { KIND_COLOURS, kindOf, symbolOf } from './symbols';
 
 const STEP = 30;
 
@@ -45,7 +46,7 @@ export function Feed() {
                 >
                   {symbolOf(ball)}
                 </b>
-                <p className={cn('leading-snug', loud && 'font-bold')}>{describe(ball)}</p>
+                <Commentary ball={ball} className={cn(loud && 'font-bold')} />
               </motion.li>
             );
           })}

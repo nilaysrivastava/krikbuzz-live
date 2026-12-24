@@ -246,6 +246,10 @@ describe('writing for a live match', () => {
     writer.add(await plainBall());
     await writer.idle();
     const input = JSON.parse(h.model.requests[0]?.input ?? '[]');
+    // Not even the names. It works with the gaps alone.
+    expect(JSON.stringify(input)).not.toMatch(
+      new RegExp(TEAMS.flatMap((t) => t.players.map((p) => p.name)).join('|')),
+    );
     expect(Object.keys(input[0]).sort()).toEqual([
       'batHand',
       'bowling',

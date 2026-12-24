@@ -7,7 +7,7 @@ import type { Bus } from '../live/bus.ts';
 import type { Crowd } from '../live/crowd.ts';
 import type { BallRow } from '../matches/store.ts';
 import { problemWith } from './check.ts';
-import { fill, gapsFor, lineFor } from './lines.ts';
+import { fill, gapsFor, openLineFor } from './lines.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
@@ -38,7 +38,8 @@ function describe(ball: BallRow, index: number) {
     batHand: playerById(ball.strikerId).batHand,
     bowling: playerById(ball.bowlerId).bowlingStyle,
     gaps: Object.keys(gapsFor(ball)).map((gap) => `{${gap}}`),
-    example: lineFor(ball),
+    // With its gaps open, so that it shows how to leave them.
+    example: openLineFor(ball),
   };
 }
 

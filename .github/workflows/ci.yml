@@ -52,6 +52,8 @@ jobs:
             echo "ADMIN_PASSWORD=$(openssl rand -hex 8)"
             echo "FAN_EMAIL=fan@ci.test"
             echo "FAN_PASSWORD=$(openssl rand -hex 8)"
+            # Only plain HTTP is tested here, and something on these machines often holds 443.
+            echo "HTTPS_PORT=8443"
           } > .env
           docker compose up --build --detach --wait --wait-timeout 180
           # The same reload that a release does.

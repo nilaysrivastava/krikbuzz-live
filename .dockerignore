@@ -1,6 +1,7 @@
 *
 !package.json
 !package-lock.json
+!tsconfig.json
 !packages/engine/package.json
 !packages/engine/src
 !apps/server/package.json

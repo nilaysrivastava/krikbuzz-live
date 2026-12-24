@@ -1,7 +1,7 @@
 # Builds the page.
 FROM node:22-slim AS web
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.json ./
 COPY packages/engine/package.json packages/engine/
 COPY apps/web/package.json apps/web/
 RUN npm ci --workspace @krikbuzz/web --ignore-scripts --no-audit --no-fund

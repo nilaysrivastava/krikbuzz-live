@@ -179,14 +179,31 @@ Every request has to check the user's current role in the database anyway, becau
 
 Each route states `access: 'public' | 'user' | 'admin'`, and one hook enforces it. A route that leaves it out stops the server from starting.
 
+### Guessing is slowed, but nobody can be locked out
+
+Ten wrong passwords for one account from one address, and that address waits a minute. Only wrong ones count, so fifty people can use the same test login at once. The count is checked while a guess has its turn to be hashed, so a thousand guesses sent together are still counted one by one.
+
+There is also a limit of 100 a minute per account, for an attacker with many addresses. On its own that would let anyone lock out anyone else. So while it is in force, an address that has not guessed wrong may still try. The owner gets in, and each new attacking address gets one guess a minute.
+
+### What we pay for is what we limit
+
+A request of 60 bytes can ask for an hour of balls, over a megabyte. Counting requests would still let one address download a gigabyte a minute, and the server's bill is for data sent. So each address has 500 MB an hour on each copy, across the API, the page and the live feed.
+
+### A flood cannot delay a ball
+
+- The match has its own database connections. Requests cannot use them up.
+- Replays go out 50 balls at a time, each group after the one before has left. A thousand connections that never read cannot fill the memory.
+- The feed is one-way. A fan who sends a stream of messages is disconnected.
+
 ### Password hashing takes turns
 
-Argon2id is slow on purpose. Only two hashes run at once, so a burst of signups cannot use all the CPU and hold up the match. With 50 signups at the same moment on a laptop, balls stayed within 2 ms of schedule.
+Argon2id is slow on purpose. Only two hashes run at once, so a burst of signups cannot use all the CPU and hold up the match. If 200 are already waiting, the next is told to try again. With 50 signups at the same moment on a laptop, balls stayed within 2 ms of schedule.
 
 ## Where it runs
 
 One Arm server on AWS EC2 in Sydney runs everything in containers: Caddy, two copies of the app, Postgres and Redis. `deploy/aws/template.yml` describes all of it.
 
+- **Each container has only the rights it needs.** The app runs as an ordinary user, cannot change its own files, and logs in to the database without superuser rights.
 - **Only web traffic gets in.** Ports 80 and 443 are open. There is no SSH, and Postgres and Redis cannot be reached from outside.
 - **HTTPS** comes from Caddy, which gets and renews a free certificate.
 - **Secrets** are encrypted in AWS Parameter Store. Only this server's role can read them, and nothing secret is in the repo.
@@ -197,9 +214,11 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 ## Trade-offs
 
 - **The match cannot pause.** The brief asks for a ball at least every 3 seconds, so there is no break between overs or innings.
-- **Balls are kept for 2 hours.** The demo produces about 34,500 a day. A fan who is away longer is told the replay is incomplete.
+- **Balls are kept for 1 hour, and chat for 7 days.** The demo produces about 34,500 balls a day. A fan who is away longer is told the replay is incomplete.
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
-- **If Redis is down, rate limits are off.** The alternative is refusing every fan.
+- **If Redis is down, the general request limit is off.** The alternative is refusing every fan. Limits on chat, sign-ups and wrong passwords carry on, counted by each copy for itself.
+- **The admin login is public,** so that judges can use it. All it can do is start a match and choose the next ball. It cannot stop the demo, read anything private or change anyone's role.
+- **Rules cannot catch every disguise.** Upside-down text still gets through until the AI check is connected.
 - **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
 - **Ask the match covers about 33 topics.** Anything else is refused, even if the balls could answer it. A refusal is better than a wrong number.
 - **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "out of the screws" is refused on a ball that was not a wicket. The fan sees the plain line instead.
@@ -215,7 +234,8 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.
 - **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. 22 planted bugs each made a test fail.
-- **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. It also checks that the page opens while one copy is missing its files.
+- **Attacks:** a copy of the server in production mode was attacked with floods, faked addresses, nonsense in every field, every route with every kind of login, and connections that never read. What that found is now covered by tests, and 16 planted bugs each made one fail.
+- **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. The database is then restarted in the middle of a match, and neither copy may go down. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
 
 ## What breaks first at 100,000 fans

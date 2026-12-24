@@ -139,6 +139,7 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 - `nextOver` in the scorecard is the next over that can be predicted. A prediction for an over that has started gets 409.
 - Every ball carries a line of `commentary`. A `commentary` message may replace it soon after.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
+- After 10 wrong passwords for one account, that address waits a minute. Each address may download 500 MB an hour from each copy of the app. Both answer 429.
 - Balls are kept for 1 hour. If some of the balls asked for are gone, `complete` is `false`.
 
 ## AI usage log
@@ -155,5 +156,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                    |
 | 24 Dec       | Wrote offline support and push alerts                                                  |
 | 24 Dec       | Wrote Ask the match, voice, commentary, innings highlights and the checks on the model |
+| 24 Dec       | Reviewed the app's security by attacking a local copy, and fixed what it found         |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

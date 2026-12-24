@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+bash scripts/check-secrets.sh
+npx --no-install biome check --staged --no-errors-on-unmatched

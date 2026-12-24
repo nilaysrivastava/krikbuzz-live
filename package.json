@@ -1,0 +1,35 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A live cricket match centre with AI",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning scripts/dev.ts",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env apps/server/src/index.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run --project engine",
+    "test:contract": "vitest run --project server",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "embedded-postgres": "^18.7.0-beta.19",
+    "pino-pretty": "^13.2.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -68,13 +68,16 @@ class Fan {
       // Replayed balls are old by definition, so only live ones are timed.
       if (message.seq > caughtUpTo) this.delays.push(received - Date.parse(message.at));
     });
-    socket.addEventListener('close', async () => {
+    const comeBack = async () => {
       if (!this.wanted || this.socket !== socket) return;
+      this.socket = null;
       this.reconnects += 1;
       await sleep(200 + Math.random() * 300);
       if (this.wanted) this.connect();
-    });
-    socket.addEventListener('error', () => {});
+    };
+    socket.addEventListener('close', comeBack);
+    // Browsers always report a close after an error. Node does not if the connection was refused.
+    socket.addEventListener('error', comeBack);
   }
 
   leave(): void {

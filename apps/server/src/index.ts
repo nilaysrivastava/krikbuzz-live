@@ -1,3 +1,5 @@
+import { sendAlerts } from './alerts/live.ts';
+import { createPush } from './alerts/push.ts';
 import { buildApp } from './app.ts';
 import { deleteExpiredSessions } from './auth/sessions.ts';
 import { workWhileLeader } from './cluster/leader.ts';
@@ -17,7 +19,8 @@ const config = loadConfig();
 const log = createLogger(config);
 const sql = connect(config.DATABASE_URL);
 const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, log) : new LocalBus();
-const app = await buildApp({ config, sql, bus, log });
+const push = createPush(config.SIM_SECRET, log);
+const app = await buildApp({ config, sql, bus, log, push });
 
 const applied = await migrate(sql);
 if (applied.length > 0) log.info({ applied }, 'Database updated');
@@ -44,6 +47,7 @@ const leading = workWhileLeader({
         onBall: (played) => {
           bus.publish(JSON.stringify(ballView(played.ball)));
           void finishOver(sql, bus, log, played);
+          void sendAlerts(sql, push, log, played);
         },
       },
       signal,

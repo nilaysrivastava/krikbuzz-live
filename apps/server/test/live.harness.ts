@@ -18,7 +18,7 @@ export async function startLiveServer(
   h: Harness,
   { bus = new LocalBus() as Bus, keepInMemory = 600 } = {},
 ): Promise<LiveServer> {
-  const app = await buildApp(h.config, h.sql, bus);
+  const app = await buildApp(h.config, h.sql, { bus });
   const hub = new Hub({ sql: h.sql, bus, log: app.log, keepInMemory });
   acceptLiveConnections(app, hub, 0);
   await app.listen({ host: '127.0.0.1', port: 0 });

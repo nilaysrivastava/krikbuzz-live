@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { applyDelivery, seededRandom, simulateDelivery } from '@krikbuzz/engine';
+import { applyDelivery, type MatchState, seededRandom, simulateDelivery } from '@krikbuzz/engine';
 import type { Sql } from '../db/client.ts';
 import {
   type BallRow,
@@ -16,6 +16,8 @@ const KEEP_BALLS_FOR = '2 hours';
 export interface PlayedBall {
   match: MatchRow;
   ball: BallRow;
+  /** The match just after this ball. */
+  state: MatchState;
   overEnded: { innings: 1 | 2; over: number; runs: number } | null;
   inningsEnded: boolean;
   matchEnded: boolean;
@@ -77,7 +79,7 @@ export async function playNextBall(
 
     const { overEnded, inningsEnded, matchEnded } = result;
     return {
-      event: { match: updated, ball, overEnded, inningsEnded, matchEnded },
+      event: { match: updated, ball, state: result.state, overEnded, inningsEnded, matchEnded },
       snapshot: { runNo: match.runNo, seq, state: result.state },
     };
   });

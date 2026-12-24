@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import postgres from 'postgres';
 import { inject } from 'vitest';
+import type { Alert, Delivery, Push } from '../src/alerts/push.ts';
 import { buildApp as build } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { connect, type Sql } from '../src/db/client.ts';
@@ -21,8 +22,25 @@ export const SECRET = 'a-test-secret-that-is-long-enough';
 export type Json = any;
 
 /** Another server on the same database. */
-export function buildApp(config: Config, sql: Sql, bus: Bus = new LocalBus()) {
-  return build({ config, sql, bus, log: createLogger(config) });
+export function buildApp(
+  config: Config,
+  sql: Sql,
+  { bus = new LocalBus(), push = new FakePush() }: { bus?: Bus; push?: Push } = {},
+) {
+  return build({ config, sql, bus, push, log: createLogger(config) });
+}
+
+/** Stands in for Google's and Apple's push services, which tests must not contact. */
+export class FakePush implements Push {
+  readonly publicKey = 'test-key';
+  readonly sent: { endpoint: string; alert: Alert }[] = [];
+  /** What each address answers. Anything not listed is delivered. */
+  readonly answers = new Map<string, Delivery>();
+
+  readonly send: Push['send'] = async ({ endpoint }, alert) => {
+    this.sent.push({ endpoint, alert });
+    return this.answers.get(endpoint) ?? 'sent';
+  };
 }
 
 export interface Harness {
@@ -30,10 +48,11 @@ export interface Harness {
   sql: Sql;
   config: Config;
   memory: Map<string, Snapshot>;
+  push: FakePush;
   /** Bowls balls straight away, with no timers involved. */
   bowl: (count: number, matchId?: string) => Promise<void>;
   call: (
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     url: string,
     options?: { token?: string; body?: InjectOptions['payload'] },
   ) => Promise<{ status: number; body: Json }>;
@@ -63,7 +82,8 @@ export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<H
   const sql = connect(config.DATABASE_URL);
   await migrate(sql);
   await seed(sql, config);
-  const app = await buildApp(config, sql);
+  const push = new FakePush();
+  const app = await buildApp(config, sql, { push });
   const memory = new Map<string, Snapshot>();
 
   const call: Harness['call'] = async (method, url, { token, body } = {}) => {
@@ -84,6 +104,7 @@ export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<H
     sql,
     config,
     memory,
+    push,
     call,
     bowl: async (count, matchId = 'demo') => {
       for (let i = 0; i < count; i++) await playNextBall(sql, SECRET, matchId, memory);

@@ -1,6 +1,8 @@
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import type { Push } from './alerts/push.ts';
+import { registerAlertRoutes } from './alerts/routes.ts';
 import { registerAccessControl } from './auth/access.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { registerChatRoutes } from './chat/routes.ts';
@@ -20,9 +22,10 @@ interface Parts {
   sql: Sql;
   bus: Bus;
   log: FastifyBaseLogger;
+  push: Push;
 }
 
-export async function buildApp({ config, sql, bus, log }: Parts): Promise<FastifyInstance> {
+export async function buildApp({ config, sql, bus, log, push }: Parts): Promise<FastifyInstance> {
   const hops = config.TRUST_PROXY_HOPS;
   const app = Fastify({
     // Believe only our own proxies about who the caller is, never the caller.
@@ -67,6 +70,7 @@ export async function buildApp({ config, sql, bus, log }: Parts): Promise<Fastif
   registerMatchRoutes(app, sql);
   registerPredictionRoutes(app, sql);
   registerChatRoutes(app, sql, bus, redis);
+  registerAlertRoutes(app, sql, push);
   await serveWebApp(app, config.WEB_FOLDER);
   return app;
 }

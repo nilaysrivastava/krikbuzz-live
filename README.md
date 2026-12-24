@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+**Live: <https://13-236-151-30.sslip.io>**
+
 A live cricket match centre. A simulated match with id `demo` is always being played, with a new ball every 2.5 seconds.
 
 Built for Round 2 of India AI Open, Full Stack Developer track.
@@ -21,12 +23,14 @@ The API is then at `http://localhost:3000`. Try `http://localhost:3000/api/match
 | `npm test`      | Unit tests, then contract tests against a real temporary Postgres |
 | `npm run check` | Lint, type check and all tests, the same as CI                    |
 
-## Test logins (local)
+## Test logins (live and local)
 
 | Role  | Email                 | Password          |
 | ----- | --------------------- | ----------------- |
 | Admin | `admin@krikbuzz.test` | `admin-demo-2026` |
 | Fan   | `fan@krikbuzz.test`   | `fan-demo-2026`   |
+
+The admin login is public so that judges can use it. It can start a match and choose the outcome of the next ball, but it cannot stop the demo.
 
 ## Settings
 

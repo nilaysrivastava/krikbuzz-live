@@ -177,8 +177,9 @@ const connection = new LiveConnection({
 });
 
 function saveNow(): void {
-  const { view, info } = useLive.getState();
-  if (view && info) saveMatch(view, info.oversPerInnings, true);
+  // The newest, not the one on show: a ball in the air has still been bowled.
+  const { newest, info } = useLive.getState();
+  if (newest && info) saveMatch(newest, info.oversPerInnings, true);
 }
 // Phones close a hidden page without warning, so save when it is hidden, not when it closes.
 document.addEventListener('visibilitychange', () => document.hidden && saveNow());

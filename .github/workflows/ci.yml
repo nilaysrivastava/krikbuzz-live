@@ -90,6 +90,14 @@ jobs:
           (sleep 15; cd deploy; docker compose kill app-a; sleep 6; docker compose up --detach app-a) &
           npm run load-test -- http://localhost 50 30
           wait
+      - name: The database restarts in the middle of a match, and neither copy goes down
+        run: |
+          (sleep 6; cd deploy; docker compose restart postgres) &
+          npm run load-test -- http://localhost 20 25
+          wait
+          restarts=$(docker inspect --format '{{.RestartCount}}' krikbuzz-app-a-1 krikbuzz-app-b-1)
+          echo "$restarts"
+          [ "$restarts" = $'0\n0' ]
       - name: Memory in use
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
       - name: Logs

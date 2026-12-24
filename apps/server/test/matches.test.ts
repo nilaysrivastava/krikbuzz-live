@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { Snapshot } from '../src/matches/store.ts';
-import { playNextBall } from '../src/simulator/play-ball.ts';
-import { Simulator } from '../src/simulator/simulator.ts';
+import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
+import { runSimulator } from '../src/simulator/simulator.ts';
 import { ADMIN, createHarness, type Harness, type Json, SECRET } from './harness.ts';
 
 let h: Harness;
@@ -211,30 +211,24 @@ describe('simulate', () => {
 
 test('the simulator keeps bowling through errors, then stops cleanly', async () => {
   const seqs: number[] = [];
-  let reached = () => {};
-  const enough = new Promise<void>((resolve) => {
-    reached = resolve;
-  });
-  const simulator = new Simulator({
+  const stop = new AbortController();
+  const options = {
     sql: h.sql,
     secret: SECRET,
     intervalMs: 10,
     log: h.app.log,
-    onBall: ({ ball }) => {
+    onBall: ({ ball }: PlayedBall) => {
       if (ball.matchId !== 'demo') return;
       seqs.push(ball.seq);
-      // One bad listener or query must not stop the match.
+      if (seqs.length === 20) stop.abort();
+      // One broken listener must not stop the match.
       if (seqs.length === 5) throw new Error('a listener broke');
-      if (seqs.length === 20) reached();
     },
-  });
-  simulator.start();
-  await enough;
-  await simulator.stop();
-
-  const stoppedAt = await lastSeq();
-  expect(seqs.slice(0, 20)).toEqual(range(seqs[0] ?? 0, (seqs[0] ?? 0) + 19));
-  expect(stoppedAt).toBe(seqs.at(-1));
+  };
+  await runSimulator(options, stop.signal);
+  const [first = 0] = seqs;
+  expect(seqs).toEqual(range(first, first + 19));
+  expect(await lastSeq()).toBe(first + 19);
 });
 
 test('the database itself refuses balls that make no sense', async () => {

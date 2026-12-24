@@ -1,7 +1,7 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from '../db/client.ts';
 import type { Snapshot } from '../matches/store.ts';
+import { pause } from '../pause.ts';
 import { type PlayedBall, playNextBall } from './play-ball.ts';
 
 interface Options {
@@ -15,72 +15,50 @@ interface Options {
 const LOOK_FOR_MATCHES_MS = 1_000;
 const RETRY_MS = 250;
 
-/** Keeps every live match moving, one ball per interval. */
-export class Simulator {
-  private readonly options: Options;
-  private readonly stopping = new AbortController();
-  private readonly memory = new Map<string, Snapshot>();
-  private readonly running = new Map<string, Promise<void>>();
-  private watching: Promise<void> | null = null;
+/** Keeps every live match moving, one ball per interval, until the signal aborts. */
+export async function runSimulator(options: Options, signal: AbortSignal): Promise<void> {
+  const { sql, secret, intervalMs, log, onBall } = options;
+  const memory = new Map<string, Snapshot>();
+  const playing = new Map<string, Promise<void>>();
 
-  constructor(options: Options) {
-    this.options = options;
-  }
-
-  start(): void {
-    this.watching ??= this.watch();
-  }
-
-  /** Lets any ball in progress finish, then stops. */
-  async stop(): Promise<void> {
-    this.stopping.abort();
-    await this.watching;
-    await Promise.all(this.running.values());
-  }
-
-  /** The database says which matches are live, so a match an admin starts is picked up here. */
-  private async watch(): Promise<void> {
-    const { sql, log } = this.options;
-    while (!this.stopping.signal.aborted) {
-      try {
-        const live = await sql<{ id: string }[]>`select id from matches where status = 'live'`;
-        for (const { id } of live) {
-          if (this.running.has(id)) continue;
-          this.running.set(
-            id,
-            this.play(id).finally(() => this.running.delete(id)),
-          );
-        }
-      } catch (err) {
-        log.error({ err }, 'Could not look for live matches');
+  // The database says which matches are live, so a match an admin starts is picked up here.
+  while (!signal.aborted) {
+    try {
+      const live = await sql<{ id: string; updatedAt: Date }[]>`
+        select id, updated_at from matches where status = 'live'`;
+      for (const { id, updatedAt } of live) {
+        if (playing.has(id)) continue;
+        // After a hand-over, keep the rhythm the previous leader had.
+        const due = updatedAt.getTime() + intervalMs;
+        const match = play(id, due).finally(() => playing.delete(id));
+        playing.set(id, match);
       }
-      await this.pause(LOOK_FOR_MATCHES_MS);
+    } catch (err) {
+      log.error({ err }, 'Could not look for live matches');
     }
+    await pause(LOOK_FOR_MATCHES_MS, signal);
   }
+  // Let any ball in progress finish.
+  await Promise.all(playing.values());
 
-  private async play(matchId: string): Promise<void> {
-    const { sql, secret, intervalMs, log, onBall } = this.options;
-    let due = Date.now();
-    while (!this.stopping.signal.aborted) {
+  async function play(matchId: string, firstDue: number): Promise<void> {
+    let due = firstDue;
+    while (!signal.aborted) {
+      await pause(due - Date.now(), signal);
+      if (signal.aborted) return;
       try {
-        const played = await playNextBall(sql, secret, matchId, this.memory);
+        const played = await playNextBall(sql, secret, matchId, memory);
         if (!played) return; // No longer live.
         onBall?.(played);
       } catch (err) {
-        // Nothing was saved, so trying again bowls the same ball.
+        // If the ball was not saved, trying again bowls the same one.
         log.error({ err, matchId }, 'Ball failed, retrying');
-        await this.pause(RETRY_MS);
+        due = Date.now() + RETRY_MS;
         continue;
       }
       // Counting from when the ball was due stops small delays from adding up. After a long stall,
       // carry on from now instead of rushing through the balls that were missed.
       due = Math.max(due + intervalMs, Date.now());
-      await this.pause(due - Date.now());
     }
-  }
-
-  private async pause(ms: number): Promise<void> {
-    if (ms <= 0) return;
-    await wait(ms, undefined, { signal: this.stopping.signal }).catch(() => {});
   }
 }

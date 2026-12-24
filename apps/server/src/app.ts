@@ -6,6 +6,7 @@ import { registerAuthRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { Sql } from './db/client.ts';
 import { registerErrorHandling } from './errors.ts';
+import { connectRedis } from './live/bus.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
 
 /** If the demo has not had a ball for this long, something is wrong. */
@@ -24,11 +25,21 @@ export async function buildApp(config: Config, sql: Sql): Promise<FastifyInstanc
     },
   });
 
+  const redis = config.REDIS_URL ? connectRedis(config.REDIS_URL, app.log, 'limits') : null;
+  app.addHook('onClose', async () => redis?.disconnect());
+
   registerErrorHandling(app);
   allowEmptyJsonBody(app);
   await app.register(helmet);
   // Wide enough for 50 test clients behind one address. Tighter limits sit on individual routes.
-  await app.register(rateLimit, { global: true, max: 3_000, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    global: true,
+    max: 3_000,
+    timeWindow: '1 minute',
+    // With Redis, the servers share one count. If Redis fails, let people in instead of locking
+    // every fan out of the match.
+    ...(redis && { redis, nameSpace: 'krikbuzz:limit:', skipOnError: true }),
+  });
   registerAccessControl(app, sql);
 
   app.get('/api/health', { config: { access: 'public' }, logLevel: 'warn' }, async () => {
@@ -41,7 +52,9 @@ export async function buildApp(config: Config, sql: Sql): Promise<FastifyInstanc
       select updated_at, last_seq from matches where id = 'demo'`;
     const ageMs = demo ? Date.now() - demo.updatedAt.getTime() : null;
     const ready = ageMs !== null && ageMs < STALE_AFTER_MS;
-    return reply.status(ready ? 200 : 503).send({ ready, lastSeq: demo?.lastSeq, ageMs });
+    return reply
+      .status(ready ? 200 : 503)
+      .send({ ready, lastSeq: demo?.lastSeq, ageMs, now: Date.now() });
   });
 
   registerAuthRoutes(app, sql);

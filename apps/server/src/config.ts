@@ -6,6 +6,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
   DATABASE_URL: z.string().startsWith('postgres'),
+  /** Needed only when running more than one server. */
+  REDIS_URL: z.string().startsWith('redis').optional(),
   /** Seeds every ball. Anyone who knows it can predict the match, so it must stay private. */
   SIM_SECRET: z.string().min(32),
   /** The brief asks for a ball at least every 3 seconds, so this may never be set higher. */

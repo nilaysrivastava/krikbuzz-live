@@ -1,10 +1,15 @@
 import { buildApp } from './app.ts';
 import { deleteExpiredSessions } from './auth/sessions.ts';
+import { workWhileLeader } from './cluster/leader.ts';
 import { loadConfig } from './config.ts';
 import { connect } from './db/client.ts';
 import { migrate } from './db/migrate.ts';
 import { seed } from './db/seed.ts';
-import { Simulator } from './simulator/simulator.ts';
+import { LocalBus, RedisBus } from './live/bus.ts';
+import { Hub } from './live/hub.ts';
+import { acceptLiveConnections } from './live/upgrade.ts';
+import { ballView } from './matches/views.ts';
+import { runSimulator } from './simulator/simulator.ts';
 
 const config = loadConfig();
 const sql = connect(config.DATABASE_URL);
@@ -13,28 +18,42 @@ const app = await buildApp(config, sql);
 const applied = await migrate(sql);
 if (applied.length > 0) app.log.info({ applied }, 'Database updated');
 await seed(sql, config);
-await deleteExpiredSessions(sql);
-setInterval(() => {
-  deleteExpiredSessions(sql).catch((err) => app.log.error({ err }, 'Session cleanup failed'));
-}, 3_600_000).unref();
 
-const simulator = new Simulator({
-  sql,
-  secret: config.SIM_SECRET,
-  intervalMs: config.BALL_INTERVAL_MS,
+const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, app.log) : new LocalBus();
+const hub = new Hub({ sql, bus, log: app.log });
+acceptLiveConnections(app, hub, config.TRUST_PROXY_HOPS);
+await app.listen({ host: config.HOST, port: config.PORT });
+
+// Every server serves fans. Only the leader bowls.
+const stopping = new AbortController();
+const leading = workWhileLeader({
+  databaseUrl: config.DATABASE_URL,
   log: app.log,
+  signal: stopping.signal,
+  work: async (signal) => {
+    await deleteExpiredSessions(sql).catch((err) => app.log.error({ err }, 'Cleanup failed'));
+    await runSimulator(
+      {
+        sql,
+        secret: config.SIM_SECRET,
+        intervalMs: config.BALL_INTERVAL_MS,
+        log: app.log,
+        onBall: ({ ball }) => bus.publish(JSON.stringify(ballView(ball))),
+      },
+      signal,
+    );
+  },
 });
 
-await app.listen({ host: config.HOST, port: config.PORT });
-simulator.start();
-
-let stopping = false;
 async function shutDown(signal: string): Promise<void> {
-  if (stopping) return;
-  stopping = true;
+  if (stopping.signal.aborted) return;
   app.log.info({ signal }, 'Shutting down');
-  await simulator.stop();
+  // Give up the lead first, so another server can bowl the next ball on time.
+  stopping.abort();
+  await leading;
+  hub.close();
   await app.close();
+  await bus.close();
   await sql.end({ timeout: 5 });
 }
 process.once('SIGTERM', () => void shutDown('SIGTERM'));

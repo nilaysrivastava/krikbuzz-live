@@ -72,11 +72,13 @@ export async function ballsAfter(
   matchId: string,
   seq: number,
   upTo = Number.MAX_SAFE_INTEGER,
+  limit: number | null = null,
 ): Promise<BallRow[]> {
   return sql<BallRow[]>`
     select * from balls
     where match_id = ${matchId} and seq > ${seq} and seq <= ${upTo}
-    order by seq`;
+    order by seq
+    limit ${limit}`;
 }
 
 export function insertBall(

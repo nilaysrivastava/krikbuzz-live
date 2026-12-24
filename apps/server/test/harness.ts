@@ -35,7 +35,7 @@ export interface Harness {
 }
 
 /** A full copy of the server on its own empty database. */
-export async function createHarness(): Promise<Harness> {
+export async function createHarness(settings: NodeJS.ProcessEnv = {}): Promise<Harness> {
   const server = inject('postgresUrl');
   const name = `test_${randomBytes(6).toString('hex')}`;
   const root = postgres(`${server}/postgres`, { max: 1 });
@@ -51,6 +51,7 @@ export async function createHarness(): Promise<Harness> {
     ADMIN_PASSWORD: ADMIN.password,
     FAN_EMAIL: FAN.email,
     FAN_PASSWORD: FAN.password,
+    ...settings,
   });
   const sql = connect(config.DATABASE_URL);
   await migrate(sql);

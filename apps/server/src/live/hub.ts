@@ -1,0 +1,98 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { WebSocket } from 'ws';
+import type { Queryable } from '../db/client.ts';
+import type { Bus } from './bus.ts';
+import { Client } from './client.ts';
+import { Room } from './room.ts';
+
+interface Options {
+  sql: Queryable;
+  bus: Bus;
+  log: FastifyBaseLogger;
+  /** Balls each room keeps in memory. Tests make this small to exercise the database path. */
+  keepInMemory?: number;
+}
+
+const CHECK_EVERY_MS = 500;
+/** With a working bus, this much silence means a message was lost. Balls are 2.5 s apart. */
+const QUIET_MS = 3_000;
+const PING_EVERY_MS = 25_000;
+/** Close code for "the server is restarting, reconnect". */
+const SERVICE_RESTART = 1012;
+
+/** All the rooms on this server. */
+export class Hub {
+  private readonly options: Options;
+  private readonly rooms = new Map<string, Room>();
+  private readonly timers: NodeJS.Timeout[] = [];
+
+  constructor(options: Options) {
+    this.options = options;
+    options.bus.onMessage((message) => this.receive(message));
+    this.timers.push(
+      setInterval(() => this.checkForMissedBalls(), CHECK_EVERY_MS),
+      setInterval(() => this.checkConnections(), PING_EVERY_MS),
+    );
+  }
+
+  /** The room for a match, or null if there is no such match. */
+  async room(matchId: string): Promise<Room | null> {
+    let room = this.rooms.get(matchId);
+    if (!room) {
+      const { sql, log, keepInMemory } = this.options;
+      room = new Room(matchId, sql, log, keepInMemory);
+      this.rooms.set(matchId, room);
+    }
+    try {
+      if (await room.opened) return room;
+      this.rooms.delete(matchId);
+      return null;
+    } catch (err) {
+      this.rooms.delete(matchId); // Let the next visitor try again.
+      throw err;
+    }
+  }
+
+  connect(room: Room, socket: WebSocket, since: number | null): void {
+    const client = new Client(socket);
+    socket.on('close', () => room.clients.delete(client));
+    socket.on('error', () => socket.terminate());
+    room.admit(client, since).catch((err) => {
+      this.options.log.error({ err, matchId: room.matchId }, 'Could not replay the feed');
+      client.close(SERVICE_RESTART, 'Please reconnect');
+    });
+  }
+
+  get clientCount(): number {
+    let count = 0;
+    for (const room of this.rooms.values()) count += room.clients.size;
+    return count;
+  }
+
+  /** Tells every fan to reconnect, which moves them to another server. */
+  close(): void {
+    for (const timer of this.timers) clearInterval(timer);
+    for (const room of this.rooms.values()) {
+      for (const client of room.clients) client.close(SERVICE_RESTART, 'Server restarting');
+    }
+  }
+
+  private receive(message: string): void {
+    const { type, matchId, seq, run } = JSON.parse(message);
+    const room = this.rooms.get(matchId);
+    if (!room) return; // Nobody here is watching that match.
+    if (type === 'ball') void room.offer(seq, run, message);
+    else room.broadcast(message);
+  }
+
+  private checkForMissedBalls(): void {
+    const quietFor = this.options.bus.healthy ? QUIET_MS : CHECK_EVERY_MS;
+    for (const room of this.rooms.values()) room.checkForMissed(quietFor);
+  }
+
+  private checkConnections(): void {
+    for (const room of this.rooms.values()) {
+      for (const client of room.clients) client.checkAlive();
+    }
+  }
+}

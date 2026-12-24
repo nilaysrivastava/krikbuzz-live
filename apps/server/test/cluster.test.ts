@@ -1,0 +1,93 @@
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
+import { RedisBus } from '../src/live/bus.ts';
+import { createHarness, FAN, type Harness } from './harness.ts';
+import { bowlLive, Fan, type LiveServer, startLiveServer } from './live.harness.ts';
+
+const redisUrl = inject('redisUrl');
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+/** Two servers sharing one Postgres and one Redis, as in production. */
+describe.skipIf(!redisUrl)('two servers', () => {
+  const url = redisUrl ?? '';
+  let h: Harness;
+  let a: LiveServer;
+  let b: LiveServer;
+  let control: Redis;
+
+  const ready = async (bus: RedisBus) => {
+    while (!bus.healthy) await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+
+  beforeAll(async () => {
+    h = await createHarness({ REDIS_URL: url });
+    const [busA, busB] = [new RedisBus(url, h.app.log), new RedisBus(url, h.app.log)];
+    a = await startLiveServer(h, { bus: busA });
+    b = await startLiveServer(h, { bus: busB });
+    control = new Redis(url);
+    await Promise.all([ready(busA), ready(busB)]);
+  });
+  afterAll(async () => {
+    await a.stop();
+    await b.stop();
+    await h.close();
+    control.disconnect();
+  });
+
+  test('balls bowled on one server reach fans on both', async () => {
+    const before = await bowlLive(h, a.bus, 1);
+    const fans = await Promise.all(
+      Array.from({ length: 20 }, (_, index) => Fan.watch(index % 2 ? a : b, before)),
+    );
+    const last = await bowlLive(h, a.bus, 15);
+    await Promise.all(fans.map((fan) => fan.reaches(last)));
+    for (const fan of fans) expect(fan.seqs).toEqual(range(before + 1, last));
+    await Promise.all(fans.map((fan) => fan.leave()));
+  });
+
+  test('a fan can move from one server to the other without missing a ball', async () => {
+    const before = await bowlLive(h, a.bus, 1);
+    const first = await Fan.watch(a, before);
+    const seen = await bowlLive(h, a.bus, 4);
+    await first.reaches(seen);
+    await first.leave();
+    await bowlLive(h, a.bus, 4);
+    const second = await Fan.watch(b, seen);
+    const last = await bowlLive(h, a.bus, 2);
+    await second.reaches(last);
+    expect([...first.seqs, ...second.seqs]).toEqual(range(before + 1, last));
+    await second.leave();
+  });
+
+  test('losing Redis for a while loses no balls', async () => {
+    const before = await bowlLive(h, a.bus, 1);
+    const fan = await Fan.watch(b, before);
+    await control.client('KILL', 'TYPE', 'pubsub');
+    await bowlLive(h, a.bus, 10);
+    await ready(b.bus as RedisBus);
+    const last = await bowlLive(h, a.bus, 2);
+    await fan.reaches(last);
+    expect(fan.seqs).toEqual(range(before + 1, last));
+    await fan.leave();
+  });
+
+  test('rate limits are counted across both servers', async () => {
+    const { buildApp } = await import('../src/app.ts');
+    const apps = [await buildApp(h.config, h.sql), await buildApp(h.config, h.sql)];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const payload = { ...FAN, password: 'wrong-guess-here' };
+    const statuses: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const response = await apps[i % 2]?.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload,
+      });
+      statuses.push(response?.statusCode ?? 0);
+    }
+    expect(statuses.filter((status) => status === 401)).toHaveLength(30);
+    expect(statuses.at(-1)).toBe(429);
+    await Promise.all(apps.map((app) => app.close()));
+  });
+});

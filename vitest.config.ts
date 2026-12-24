@@ -8,7 +8,7 @@ export default defineConfig({
         test: {
           name: 'server',
           include: ['apps/server/test/**/*.test.ts'],
-          globalSetup: ['apps/server/test/postgres.setup.ts'],
+          globalSetup: ['apps/server/test/services.setup.ts'],
           testTimeout: 15_000,
           hookTimeout: 60_000,
         },

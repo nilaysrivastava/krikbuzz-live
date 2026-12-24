@@ -1,13 +1,18 @@
 import postgres from 'postgres';
 
+type ConnectOptions = Pick<
+  postgres.Options<Record<string, never>>,
+  'max' | 'idle_timeout' | 'max_lifetime' | 'onclose'
+>;
+
 export type Sql = ReturnType<typeof connect>;
 export type Transaction = Parameters<Parameters<Sql['begin']>[1]>[0];
 /** Anything that can run a query: the pool, or a transaction already in progress. */
 export type Queryable = Sql | Transaction;
 
-export function connect(url: string, max = 10) {
+export function connect(url: string, overrides: ConnectOptions = {}) {
   return postgres(url, {
-    max,
+    max: 10,
     connect_timeout: 10,
     idle_timeout: 60,
     onnotice: () => {},
@@ -24,5 +29,6 @@ export function connect(url: string, max = 10) {
       lock_timeout: 3_000,
       idle_in_transaction_session_timeout: 10_000,
     },
+    ...overrides,
   });
 }

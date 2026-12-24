@@ -22,7 +22,8 @@ x-app: &app
     NODE_ENV: production
     PORT: 3000
     LOG_LEVEL: ${LOG_LEVEL:-info}
-    DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD:?}@postgres:5432/krikbuzz
+    # Not the superuser. See database-login.sql.
+    DATABASE_URL: postgres://krikbuzz_app:${APP_DB_PASSWORD:?}@postgres:5432/krikbuzz
     REDIS_URL: redis://redis:6379
     SIM_SECRET: ${SIM_SECRET:?}
     TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
@@ -33,6 +34,7 @@ x-app: &app
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
+    database-login: { condition: service_completed_successfully }
 
 services:
   app-a: *app
@@ -74,6 +76,26 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Runs once and stops. Gives the app a database login of its own before the app starts.
+  database-login:
+    image: postgres:18-alpine
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    command:
+      - psql
+      - --quiet
+      - --host=postgres
+      - --username=krikbuzz
+      - --dbname=krikbuzz
+      - --set=ON_ERROR_STOP=1
+      - --set=password=${APP_DB_PASSWORD:?}
+      - --file=/database-login.sql
+    volumes: ["./database-login.sql:/database-login.sql:ro"]
+    logging: *logging
+    depends_on:
+      postgres: { condition: service_healthy }
 
   # Holds only rate limits and messages in flight, so nothing is saved to disk.
   redis:

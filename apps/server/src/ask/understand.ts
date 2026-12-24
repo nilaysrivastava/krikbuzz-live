@@ -26,14 +26,15 @@ const RULES: Record<TopicName, { must: string[]; may?: string }> = {
       'score OVER',
       'after OVER',
     ],
-    may: 'total run team make current',
+    may: 'total run team make current end',
   },
   chase: {
     must: ['need', 'target', 'chase', 'run left', 'left win'],
-    may: 'run win ball more left rate runrate over overs team score',
+    may: 'run win ball more left rate runrate over overs team score current',
   },
-  'run-rate': { must: ['runrate', 'score rate'], may: 'current team bat' },
-  result: { must: ['win', 'result', 'ahead', 'lead'], may: 'team lose current' },
+  'run-rate': { must: ['runrate', 'score rate'], may: 'current team bat run score' },
+  summary: { must: ['summary'], may: 'score current' },
+  result: { must: ['win', 'result', 'ahead', 'lead', 'lose'], may: 'team lose current' },
   teams: { must: ['play', 'team', 'bat first', 'venue', 'where play'], may: 'team first' },
   'overs-left': {
     must: ['overs', 'over left', 'ball left', 'ball bowl'],
@@ -42,15 +43,15 @@ const RULES: Record<TopicName, { must: string[]; may?: string }> = {
   player: {
     must: ['PLAYER'],
     may:
-      'run score ball face bat bowl wicket take lose still economy strike rate figure total ' +
-      'individual make overs dismiss catch current',
+      'run score ball face bat bowl wicket take out still economy strike rate figure total ' +
+      'individual make overs dismiss caught concede current',
   },
   'top-scorer': {
-    must: ['most run', 'most score', 'most bat', 'lead run', 'lead score', 'scorer', 'most scorer'],
+    must: ['most run', 'most score', 'most bat', 'lead score', 'scorer', 'most scorer'],
     may: 'run score bat individual make lead most',
   },
   'top-bowler': {
-    must: ['most wicket', 'most bowl', 'lead wicket', 'lead bowl', 'most figure'],
+    must: ['most wicket', 'most bowl', 'lead wicket take', 'lead bowl', 'most figure'],
     may: 'wicket take bowl figure',
   },
   fours: { must: ['four'], may: 'most total hit PLAYER bat make team' },
@@ -60,15 +61,18 @@ const RULES: Record<TopicName, { must: string[]; may?: string }> = {
   'strike-rate': { must: ['most strike rate', 'strike rate'], may: 'bat' },
   economy: { must: ['most economy', 'economy'], may: 'bowl rate' },
   extras: { must: ['extra', 'wide', 'noball', 'bye'], may: 'total bowl run wide noball bye' },
-  'wickets-lost': { must: ['wicket', 'bat lose'], may: 'lose left total hand team current' },
+  'wickets-lost': { must: ['wicket', 'bat out'], may: 'lose left total hand team current' },
   'wickets-taken': { must: ['wicket take', 'wicket bowl'], may: 'take bowl total' },
   'last-wicket': {
-    must: ['last wicket', 'last lose', 'last dismiss'],
-    may: 'wicket lose take bat bowl dismiss',
+    must: ['last wicket', 'last out', 'last dismiss'],
+    may: 'wicket lose out take bat bowl dismiss',
   },
-  'fall-of-wickets': { must: ['lose wicket when', 'when wicket', 'lose', 'fow'], may: 'lose' },
+  'fall-of-wickets': { must: ['when wicket', 'out', 'fow'], may: 'lose' },
   partnership: { must: ['partnership'], may: 'current run bat' },
-  'best-partnership': { must: ['most partnership', 'big partnership'], may: 'run bat' },
+  'best-partnership': {
+    must: ['most partnership', 'big partnership', 'long partnership'],
+    may: 'run bat',
+  },
   'at-the-crease': { must: ['bat', 'crease', 'strike'], may: 'bat current still team' },
   'bowling-now': { must: ['bowl'], may: 'current team' },
   'yet-to-bat': { must: ['yet bat', 'next', 'next bat', 'left bat', 'next come'], may: 'still' },
@@ -98,11 +102,12 @@ const SAME = {
   hit: 'hits hitting lage lagaye maare maara',
   fast: 'fastest quickest quick',
   long: 'longest',
-  last: 'latest recent pichla pichli',
+  last: 'latest recent pichla pichli aakhri akhri',
   left: 'remaining remain remains bache baki',
-  need: 'needs needed require required requires chahiye',
-  win: 'winning won wins winner winners jeet jeeta',
-  lose: 'lost losing fallen fell fall out down gir gire',
+  need: 'needs needed req require required requires chahiye',
+  // Whoever is losing, the answer is how the match stands.
+  win: 'winning won wins winner winners losing jeet jeeta',
+  lose: 'lost fallen fell fall down gir gire',
   take: 'taken took takes taker takers liye',
   extra: 'extras',
   wide: 'wides',
@@ -116,18 +121,19 @@ const SAME = {
   bowl: 'bowling bowls bowled bowler bowlers',
   face: 'faced',
   dismiss: 'dismissed dismissal',
-  catch: 'caught catches',
-  happen: 'happened happening hua',
+  happen: 'happened happening',
+  total: 'count',
   economy: 'economical',
   concede: 'conceded',
   figure: 'figures',
-  complete: 'completed',
+  complete: 'completed gone',
   make: 'made makes banaye banaya',
   reach: 'reached passed',
   team: 'teams side sides',
   play: 'playing plays played',
   come: 'coming comes came',
   current: 'currently',
+  summary: 'summarise summarize overview recap update',
 };
 const reduced = new Map(
   Object.entries(SAME).flatMap(([word, others]) => others.split(' ').map((other) => [other, word])),
@@ -139,8 +145,8 @@ const FILLER = new Set(
     'a an the is are was were be been has have had did does what whats which who whos whom how many ' +
     'much in on of for to by at from with this that these it its there they them their so far now ' +
     'right me us we you i tell show give say please hey hi can match game today live innings and ' +
-    'any anyone get gets got getting just do doing about being kya hai hain he ka ke ki ko ne kaun kon kisne ' +
-    'kitna kitne kitni abhi batao bhai ab tak raha rahi rahe'
+    'any anyone get gets got getting just do doing about being off go went number kya hai hain he ka ke ki ko ne kaun kon kisne ' +
+    'kitna kitne kitni abhi batao bhai ab tak raha rahi rahe hua hue hui kar'
   ).split(' '),
 );
 
@@ -220,7 +226,11 @@ export function findSubject(question: string): { subject: Subject; words: Set<st
   let text = plain(question).join(' ');
 
   text = text
-    .replace(/\b(run rate|rr)\b/g, 'runrate')
+    .replace(/\brrr\b/g, 'need runrate')
+    .replace(/\b(run rate|rr|crr|per over)\b/g, 'runrate')
+    .replace(/\bis (it|this) the last over\b/g, 'overs left')
+    // "Is the match over?" has nothing to do with overs.
+    .replace(/\b(match|game) (over|finished|done|ended)\b/g, 'result')
     .replace(/\bno balls?\b/g, 'noball')
     .replace(/\bleg byes?\b/g, 'bye')
     .replace(/\bhalf centur(y|ies)\b/g, 'fifty')

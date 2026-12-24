@@ -50,10 +50,21 @@ function inningsFor({ state }: Facts, { teamId, innings }: Subject, side: 'batti
   );
 }
 
-/** Says why there is nothing to tell yet, instead of answering about something else. */
-function notYet({ teamId, innings }: Subject, side: 'batted' | 'bowled'): string {
-  if (teamId) return `${team(teamId)} have not ${side} yet.`;
-  return innings === 2 ? 'The second innings has not started yet.' : 'That has not happened yet.';
+/**
+ * Checked before any answer: null if the innings asked about has begun, or a plain reason if not.
+ * Without this, a question about a side that has not batted would be answered about nothing.
+ */
+export function notYet(facts: Facts, subject: Subject, side: 'batting' | 'bowling'): string | null {
+  if (inningsFor(facts, subject, side).length > 0) return null;
+  const { teamId, innings } = subject;
+  if (innings === 2 && facts.state.innings.length === 1) {
+    return 'The second innings has not started yet.';
+  }
+  const [did, done] = side === 'batting' ? ['bat', 'batted'] : ['bowl', 'bowled'];
+  if (!teamId) return 'That has not happened yet.';
+  return innings
+    ? `${team(teamId)} did not ${did} in that innings.`
+    : `${team(teamId)} have not ${done} yet.`;
 }
 
 /** ", for Deccan Comets" or " in the match", so an answer always says what it covers. */
@@ -103,7 +114,6 @@ export function chase(state: MatchState): string {
 export function score(facts: Facts, subject: Subject): string {
   const { state } = facts;
   const chosen = inningsFor(facts, subject, 'batting');
-  if (chosen.length === 0) return notYet(subject, 'batted');
   if (subject.over !== undefined) return scoreAfter(facts, chosen, subject.over);
   const innings = chosen.at(-1) ?? currentInnings(state);
   const name = team(innings.battingTeamId);
@@ -170,7 +180,6 @@ export function player({ state }: Facts, { playerId = '' }: Subject): string {
 
 export function topScorer(facts: Facts, subject: Subject): string {
   const batters = battersIn(facts, subject);
-  if (batters.length === 0) return notYet(subject, 'batted');
   const top = best(batters, ({ runs }) => runs);
   const [first] = top;
   const where = scope(facts, subject);
@@ -185,7 +194,6 @@ export function topScorer(facts: Facts, subject: Subject): string {
 
 export function topBowler(facts: Facts, subject: Subject): string {
   const bowlers = bowlersIn(facts, subject);
-  if (bowlers.length === 0) return notYet(subject, 'bowled');
   const top = best(bowlers, ({ wickets }) => wickets).sort((a, b) => a.runs - b.runs);
   const [first] = top;
   const where = scope(facts, subject);
@@ -211,7 +219,6 @@ export function hits(facts: Facts, subject: Subject, kind: 'fours' | 'sixes'): s
     return `${who(playerId)} has hit ${word(line[kind])}.`;
   }
   const batters = battersIn(facts, subject);
-  if (batters.length === 0) return notYet(subject, 'batted');
   const sides = inningsFor(facts, subject, 'batting').map(({ battingTeamId }) => {
     const own = batters.filter(({ teamId }) => teamId === battingTeamId);
     const total = own.reduce((sum, line) => sum + line[kind], 0);
@@ -227,12 +234,12 @@ export function hits(facts: Facts, subject: Subject, kind: 'fours' | 'sixes'): s
 
 export function extras(facts: Facts, subject: Subject): string {
   const chosen = inningsFor(facts, subject, 'batting');
-  if (chosen.length === 0) return notYet(subject, 'batted');
   return chosen
-    .map(({ battingTeamId, extras: { wide, noball, bye, legbye } }) => {
+    .map(({ battingTeamId, bowlingTeamId, extras: { wide, noball, bye, legbye } }) => {
       const total = wide + noball + bye + legbye;
       return (
-        `The ${team(battingTeamId)} innings has ${count(total, 'extra')} ` +
+        `${team(bowlingTeamId)} have given away ${count(total, 'extra')} in the ` +
+        `${team(battingTeamId)} innings ` +
         `(wides ${wide}, no-balls ${noball}, byes ${bye}, leg byes ${legbye}).`
       );
     })
@@ -241,7 +248,6 @@ export function extras(facts: Facts, subject: Subject): string {
 
 export function wicketsLost(facts: Facts, subject: Subject): string {
   const chosen = inningsFor(facts, subject, 'batting');
-  if (chosen.length === 0) return notYet(subject, 'batted');
   return chosen
     .map(({ battingTeamId, wickets }) => {
       return `${team(battingTeamId)} have lost ${count(wickets, 'wicket')}, so ${MAX_WICKETS - wickets} are left.`;
@@ -283,7 +289,6 @@ export function fallOfWickets(facts: Facts, subject: Subject): string {
 
 export function bestPartnership(facts: Facts, subject: Subject): string {
   const all = partnerships(ballsIn(facts, subject, 'batting'));
-  if (all.length === 0) return notYet(subject, 'batted');
   const [top] = best(all, ({ runs }) => runs);
   if (!top || top.runs === 0) return 'No partnership has scored a run yet.';
   return (
@@ -344,7 +349,6 @@ export function biggestOver(facts: Facts, subject: Subject): string {
   const all = inningsFor(facts, subject, 'batting').flatMap((innings) =>
     innings.overs.map((over) => ({ innings, over })),
   );
-  if (all.length === 0) return notYet(subject, 'batted');
   const [top] = best(all, ({ over }) => over.runs);
   return top ? `The biggest over so far: ${describeOver(top.innings, top.over)}` : '';
 }
@@ -380,7 +384,7 @@ export function longestSix(facts: Facts, subject: Subject): string {
 }
 export function fastestBall(facts: Facts, subject: Subject): string {
   const [ball] = best(ballsIn(facts, subject, 'bowling'), ({ speedKph }) => speedKph);
-  if (!ball) return notYet(subject, 'bowled');
+  if (!ball) return `No ball has been bowled yet${scope(facts, subject)}.`;
   return (
     `The fastest ball${scope(facts, subject)} was ${ball.speedKph} km/h, from ` +
     `${who(ball.bowlerId)} to ${who(ball.strikerId)}.`
@@ -388,7 +392,6 @@ export function fastestBall(facts: Facts, subject: Subject): string {
 }
 export function dotBalls(facts: Facts, subject: Subject): string {
   const chosen = inningsFor(facts, subject, 'batting');
-  if (chosen.length === 0) return notYet(subject, 'batted');
   return chosen
     .map(({ battingTeamId, overs: all }) => {
       const dots = all.flatMap(({ symbols }) => symbols).filter((symbol) => symbol === '.').length;
@@ -430,7 +433,6 @@ export function bestEconomy(facts: Facts, subject: Subject): string {
 
 export function rates(facts: Facts, subject: Subject): string {
   const chosen = inningsFor(facts, subject, 'batting');
-  if (chosen.length === 0) return notYet(subject, 'batted');
   const innings = chosen.at(-1) ?? currentInnings(facts.state);
   const rate = runRate(innings.runs, innings.legalBalls).toFixed(2);
   const now = `The ${team(innings.battingTeamId)} run rate is ${rate} an over.`;

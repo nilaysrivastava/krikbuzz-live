@@ -12,6 +12,8 @@ const ask = (h: Harness, question: unknown, match = 'demo') =>
 /** Many ways to ask each thing, as fans really would. */
 const ASKED: Record<string, string[]> = {
   score: [
+    'score at the end of over 6',
+    'score at 5 overs',
     "what's the score",
     'score kya hai',
     'What is the current score?',
@@ -43,7 +45,10 @@ const ASKED: Record<string, string[]> = {
     'best bowling figures',
     'Which bowler has the most wickets?',
   ],
+  summary: ['give me a summary', 'recap', 'summarise the match'],
   chase: [
+    'what is the current RRR',
+    'req run rate',
     'how many runs are needed',
     'what is the target',
     'required run rate',
@@ -53,14 +58,21 @@ const ASKED: Record<string, string[]> = {
     "What's the required rate?",
   ],
   result: [
+    'is the match over',
+    'who is losing',
+    'match result',
+    'are Comets winning',
     'who is winning',
     'who won',
     'kaun jeet raha hai',
     'Did Comets win?',
     'which team is winning?',
   ],
-  'run-rate': ['current run rate', 'run rate of Comets'],
+  'run-rate': ['how many runs per over', 'crr', 'current run rate', 'run rate of Comets'],
   player: [
+    'how many runs did Samar Dhillon concede',
+    'who caught Nambiar',
+    'how was Nambiar dismissed',
     'how many runs has Aarush Nambiar scored?',
     "Nambiar's score",
     'is Zubin out?',
@@ -92,7 +104,7 @@ const ASKED: Record<string, string[]> = {
   ],
   'wickets-taken': ['how many wickets have Tuskers taken', 'who took the wickets'],
   'last-wicket': ['last wicket', 'who got out last', 'who was the last batsman out'],
-  'fall-of-wickets': ['fall of wickets'],
+  'fall-of-wickets': ['who got out', 'fall of wickets'],
   partnership: ['current partnership'],
   'best-partnership': ['biggest partnership', 'highest partnership for Comets'],
   'at-the-crease': ['who is batting', "who's on strike?", 'which team is batting'],
@@ -102,7 +114,7 @@ const ASKED: Record<string, string[]> = {
   'last-over': ['what happened in the last over', 'who bowled the last over?'],
   'this-over': ['what happened this over'],
   'biggest-over': ['most expensive over', 'most runs in an over'],
-  'last-ball': ['what happened on the last ball', 'what just happened'],
+  'last-ball': ['runs off the last ball', 'what happened on the last ball', 'what just happened'],
   'fastest-ball': ['fastest ball', 'who bowled the fastest ball'],
   'dot-balls': ['how many dot balls'],
   'overs-left': [
@@ -116,6 +128,25 @@ const ASKED: Record<string, string[]> = {
 
 /** Each is close to something we can answer, or tries to trick us. All must be refused. */
 const REFUSED = [
+  'how many catches did Zubin take',
+  'lead by how many runs',
+  'can Tuskers still win',
+  'top 3 scorers',
+  'who hit the first six',
+  'last six',
+  'how many sixes in the last over',
+  'how many fours in over 3',
+  'most dot balls by a bowler',
+  'lowest economy',
+  'how fast was the last ball',
+  'is Kabir Ahluwalia left handed',
+  'partnership between Kabir and Rohan',
+  'did Comets score 200',
+  'what was the score at 8.3',
+  'how many run outs',
+  'who took the first wicket',
+  'hello',
+  'what can you do',
   'who will win',
   'who is going to win',
   'predict the next over',
@@ -324,6 +355,7 @@ describe('answers', () => {
       expect(body.tryThese.length).toBeGreaterThan(0);
     }
     expect((await ask(h, 'who will win?')).body.answer).toContain('what comes next');
+    expect((await ask(h, 'hello')).body.answer).toContain('Try one of these');
   });
 
   test('says which side it means, and when a side has not batted', async () => {
@@ -341,6 +373,23 @@ describe('answers', () => {
     expect((await ask(other, 'score in the second innings')).body.answer).toBe(
       'The second innings has not started yet.',
     );
+    expect((await ask(other, 'how many wickets have Tuskers taken')).body.answer).toContain(
+      'Tuskers',
+    );
+
+    expect((await ask(other, 'who is bowling for Tuskers')).body.answer).toContain(
+      'is bowling for Bengal Tuskers',
+    );
+    expect((await ask(other, 'how many do Tuskers need')).body.answer).toContain('no target yet');
+
+    // Once both have batted, each side still batted only once.
+    await other.bowl(140);
+    for (const question of ['score', 'top scorer', 'last wicket', 'fifties', 'biggest over']) {
+      const { body } = await ask(other, `${question} for Comets in the second innings`);
+      expect(body.answer).toBe('Deccan Comets did not bat in that innings.');
+    }
+    const { body } = await ask(other, 'best bowler for Tuskers in the second innings');
+    expect(body.answer).toBe('Bengal Tuskers did not bowl in that innings.');
     await other.close();
   });
 

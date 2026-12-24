@@ -9,6 +9,8 @@ interface Topic {
   /** What a question on this topic may be about. Anything else means it is a different question. */
   takes: readonly Part[];
   needs?: Part;
+  /** Whether a team is asked about as the one batting or the one bowling. Batting if not given. */
+  side?: 'bowling';
   answer: (facts: Facts, subject: Subject) => string;
 }
 
@@ -21,6 +23,12 @@ export const TOPICS = {
     covers: 'The score now, or of one side, or after a given over',
     takes: ['teamId', 'innings', 'over'],
     answer: say.score,
+  },
+  summary: {
+    covers: 'How the match stands: the score, top scorer and best bowler together',
+    takes: [],
+    answer: (facts) =>
+      [say.score, say.topScorer, say.topBowler].map((part) => part(facts, {})).join(' '),
   },
   chase: {
     covers: 'The target, runs needed, balls left and required rate',
@@ -49,6 +57,7 @@ export const TOPICS = {
   'top-bowler': {
     covers: 'Which bowler has taken the most wickets',
     takes: ['teamId', 'innings'],
+    side: 'bowling',
     answer: say.topBowler,
   },
   fours: {
@@ -79,6 +88,7 @@ export const TOPICS = {
   economy: {
     covers: 'Which bowler has the best economy rate',
     takes: ['teamId', 'innings'],
+    side: 'bowling',
     answer: say.bestEconomy,
   },
   extras: {
@@ -94,6 +104,7 @@ export const TOPICS = {
   'wickets-taken': {
     covers: 'How many wickets each bowler has taken',
     takes: ['teamId', 'innings'],
+    side: 'bowling',
     answer: say.wicketsTaken,
   },
   'last-wicket': {
@@ -140,6 +151,7 @@ export const TOPICS = {
   'fastest-ball': {
     covers: 'The fastest ball',
     takes: ['teamId', 'innings'],
+    side: 'bowling',
     answer: say.fastestBall,
   },
   'dot-balls': {
@@ -161,5 +173,10 @@ export function fits(name: TopicName, subject: Subject): boolean {
     (!topic.needs || subject[topic.needs] !== undefined)
   );
 }
-export const answerTo = (name: TopicName, facts: Facts, subject: Subject): string =>
-  TOPICS[name].answer(facts, subject);
+export function answerTo(name: TopicName, facts: Facts, subject: Subject): string {
+  const topic: Topic = TOPICS[name];
+  // The others are about this moment, such as who is bowling now.
+  const aboutAnInnings = topic.takes.includes('innings');
+  const reason = aboutAnInnings && say.notYet(facts, subject, topic.side ?? 'batting');
+  return reason || topic.answer(facts, subject);
+}

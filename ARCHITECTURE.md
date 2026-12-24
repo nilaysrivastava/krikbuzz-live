@@ -3,7 +3,7 @@
 This describes what is built today. It grows with each step.
 
 ```
-            Fans: HTTPS /api/*  and  WebSocket /ws
+     Fans: the page, HTTPS /api/*  and  WebSocket /ws
                               |
                             Caddy
                       ________|________
@@ -20,7 +20,8 @@ This describes what is built today. It grows with each step.
 | Folder            | Job                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------- |
 | `packages/engine` | Cricket rules and the ball simulator. Pure functions: no clock, network or database |
-| `apps/server`     | API, database access, and the loop that plays each ball                             |
+| `apps/server`     | API, database access, the loop that plays each ball, and serving the page           |
+| `apps/web`        | The page fans see. Uses the same engine as the server                               |
 
 ## Data model
 
@@ -87,6 +88,22 @@ Rules then block abuse in English and Hindi, including common disguises. They lo
 
 Chat and balls do not wait for each other. A new message locks its match row very lightly, and the simulator uses a lock that allows it.
 
+### The page works the score out for itself
+
+The browser runs the same engine as the server. It adds up the balls it receives, then compares its score with the one sent with each ball. If they ever disagree, or a `seq` is missing, it throws its copy away and asks for the match again. So a wrong score is never shown, and live updates need only the balls.
+
+### The score waits for the shot
+
+A ball arrives before its shot has been drawn, so the numbers change only when the shot lands. Predictions cannot wait: the server closes an over when its first ball is bowled, so the page keeps the newest state beside the one on show and closes the buttons straight away.
+
+### The ground is one canvas
+
+A ball's `shot` holds an angle and a distance, chosen by the simulator. The page turns those into a path through the air and draws it with a small perspective camera. One canvas costs far less than hundreds of moving elements. It holds 60 frames a second with the processor slowed to a quarter of a laptop's speed.
+
+### Page and API share one address
+
+The server hands out the built page, so there is no CORS to get wrong. The security policy allows scripts only from our own server. A script smuggled into a name or a chat message could not run, so it could not take a login token.
+
 ### Sessions instead of JWTs
 
 Every request has to check the user's current role in the database anyway, because a role inside a token stays valid after it is taken away. With that lookup needed, a JWT saves nothing, and a session can also be ended at once. The cost is one indexed query per signed-in request.
@@ -106,7 +123,7 @@ One Arm server on AWS EC2 in Sydney runs everything in containers: Caddy, two co
 - **Only web traffic gets in.** Ports 80 and 443 are open. There is no SSH, and Postgres and Redis cannot be reached from outside.
 - **HTTPS** comes from Caddy, which gets and renews a free certificate.
 - **Secrets** are encrypted in AWS Parameter Store. Only this server's role can read them, and nothing secret is in the repo.
-- **Releases** replace the two copies one at a time, so the match never stops. `deploy/aws/release.sh` does this for any commit on `main`.
+- **Releases** replace the two copies one at a time, so the match never stops. `deploy/aws/release.sh` does this for any commit on `main`. For a few seconds the two copies hold different versions of the page, so Caddy looks for a missing file on both.
 
 Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 ms at worst. Most of that is the distance to Sydney, the only Region this AWS account may use.
 
@@ -124,7 +141,8 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Contract:** the real server against a real Postgres, including 10 signups for one email at once, 25 servers bowling at once, and a database failure halfway through a ball.
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
-- **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second.
+- **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
+- **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
 
 ## What breaks first at 100,000 fans

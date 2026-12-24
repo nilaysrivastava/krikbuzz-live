@@ -10,6 +10,7 @@ import { registerErrorHandling } from './errors.ts';
 import { type Bus, connectRedis } from './live/bus.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
 import { registerPredictionRoutes } from './predictions/routes.ts';
+import { PAGE_POLICY, serveWebApp } from './web.ts';
 
 /** If the demo has not had a ball for this long, something is wrong. */
 const STALE_AFTER_MS = 10_000;
@@ -35,7 +36,7 @@ export async function buildApp({ config, sql, bus, log }: Parts): Promise<Fastif
 
   registerErrorHandling(app);
   allowEmptyJsonBody(app);
-  await app.register(helmet);
+  await app.register(helmet, { contentSecurityPolicy: { directives: PAGE_POLICY } });
   // Wide enough for 50 test clients behind one address. Tighter limits sit on individual routes.
   await app.register(rateLimit, {
     global: true,
@@ -66,6 +67,7 @@ export async function buildApp({ config, sql, bus, log }: Parts): Promise<Fastif
   registerMatchRoutes(app, sql);
   registerPredictionRoutes(app, sql);
   registerChatRoutes(app, sql, bus, redis);
+  await serveWebApp(app, config.WEB_FOLDER);
   return app;
 }
 

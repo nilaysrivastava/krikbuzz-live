@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run build
       # Starts its own temporary Postgres.
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
@@ -53,6 +54,21 @@ jobs:
             echo "FAN_PASSWORD=$(openssl rand -hex 8)"
           } > .env
           docker compose up --build --detach --wait --wait-timeout 180
+      # In a release, the two copies briefly hold different files. Take them from one copy, and a fan
+      # must still get the page and its script every time.
+      - name: The page opens even when one copy is missing its files
+        working-directory: deploy
+        run: |
+          page=$(curl --fail --silent http://localhost/)
+          script=$(grep --only-matching '/assets/index-[^"]*\.js' <<< "$page")
+          docker compose --file compose.yml --file - up --detach --no-deps --wait app-a <<< '
+          services: { app-a: { tmpfs: [/app/apps/web/dist/assets] } }'
+          docker compose exec -T app-a node -e \
+            "fetch('http://127.0.0.1:3000$script').then((r) => process.exit(r.status === 404 ? 0 : 1))"
+          for _ in 1 2 3 4 5 6; do
+            curl --fail --silent --show-error --output /dev/null "http://localhost$script"
+          done
+          docker compose up --detach --no-deps --wait app-a
       - name: 50 fans, with one app copy killed halfway
         run: |
           (sleep 15; cd deploy; docker compose kill app-a; sleep 6; docker compose up --detach app-a) &

@@ -1,14 +1,37 @@
+(two_copies) {
+	# While one copy restarts, wait briefly and try the other instead of failing.
+	lb_try_duration 5s
+	lb_try_interval 100ms
+	fail_duration 3s
+	health_uri /api/health
+	health_interval 2s
+	health_timeout 2s
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	header -Server
-	reverse_proxy app-a:3000 app-b:3000 {
-		lb_policy least_conn
-		# While one copy restarts, wait briefly and try the other instead of failing.
-		lb_try_duration 5s
-		lb_try_interval 100ms
-		fail_duration 3s
-		health_uri /api/health
-		health_interval 2s
-		health_timeout 2s
+
+	# A release replaces the two copies one at a time. For those few seconds, a page from one copy
+	# may ask for files that only the other copy has. So a missing file is looked for on both.
+	handle /assets/* {
+		reverse_proxy app-a:3000 app-b:3000 {
+			lb_policy first
+			import two_copies
+			@missing status 404
+			handle_response @missing {
+				reverse_proxy app-b:3000 app-a:3000 {
+					lb_policy first
+					import two_copies
+				}
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy app-a:3000 app-b:3000 {
+			lb_policy least_conn
+			import two_copies
+		}
 	}
 }

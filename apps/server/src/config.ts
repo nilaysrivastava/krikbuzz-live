@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -12,6 +13,8 @@ const schema = z.object({
   SIM_SECRET: z.string().min(32),
   /** The brief asks for a ball at least every 3 seconds, so this may never be set higher. */
   BALL_INTERVAL_MS: z.coerce.number().int().min(10).max(3000).default(2500),
+  /** The built web app. If it is missing, the server runs as an API only. */
+  WEB_FOLDER: z.string().default(fileURLToPath(new URL('../../web/dist', import.meta.url))),
   /** How many reverse proxies sit in front of the app. Wrong values let clients fake their IP. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   ADMIN_EMAIL: z.email().optional(),

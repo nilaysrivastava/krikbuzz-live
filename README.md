@@ -2,7 +2,7 @@
 
 **Live: <https://13-236-151-30.sslip.io>**
 
-A live cricket match centre. A simulated match with id `demo` is always being played, with a new ball every 2.5 seconds.
+A live cricket match centre. A simulated match with id `demo` is always being played, with a new ball every 2.5 seconds. Watch each shot land on a floodlit ground, predict the runs in the next over, and talk to other fans.
 
 Built for Round 2 of India AI Open, Full Stack Developer track.
 
@@ -12,14 +12,16 @@ You need Node 22.18 or newer. Nothing else: the dev script brings its own Postgr
 
 ```bash
 npm install
+npm run build
 npm run dev
 ```
 
-The API is then at `http://localhost:3000`. Try `http://localhost:3000/api/matches/demo`.
+Then open `http://localhost:3000`. To work on the page itself, also run `npm run dev:web` and open `http://localhost:5173`, which updates as you save.
 
 | Command         | What it does                                                      |
 | --------------- | ----------------------------------------------------------------- |
 | `npm run dev`   | Runs the server with a local database in `.data/`                 |
+| `npm run build` | Builds the page, which the server then hands out                  |
 | `npm test`      | Unit tests, then contract tests against a real temporary Postgres |
 | `npm run check` | Lint, type check and all tests, the same as CI                    |
 
@@ -30,7 +32,7 @@ The API is then at `http://localhost:3000`. Try `http://localhost:3000/api/match
 | Admin | `admin@krikbuzz.test` | `admin-demo-2026` |
 | Fan   | `fan@krikbuzz.test`   | `fan-demo-2026`   |
 
-The admin login is public so that judges can use it. It can start a match and choose the outcome of the next ball, but it cannot stop the demo.
+The admin login is public so that judges can use it. Open the menu under the admin's name to make the next ball a six, a four or a wicket. It cannot stop the demo.
 
 ## Settings
 
@@ -38,18 +40,18 @@ The admin login is public so that judges can use it. It can start a match and ch
 
 ## Feature status
 
-|       | Feature                              | Status                                                                  |
-| ----- | ------------------------------------ | ----------------------------------------------------------------------- |
-| M1    | Sign up, log in, fan and admin roles | Done                                                                    |
-| M2    | Sequenced ball feed and scorecard    | API done, UI to come                                                    |
-| M3    | WebSocket feed with replay           | Done                                                                    |
-| M4    | Predictions and leaderboard          | API done, UI to come                                                    |
-| M5    | Fan chat                             | API, rate limit and rule-based moderation done. AI check and UI to come |
-| M6    | AI commentary and Ask the match      | To do                                                                   |
-| M7    | Mobile UI                            | To do                                                                   |
-| G1    | Two instances with Redis             | Done                                                                    |
-| G2    | Innings summary                      | To do                                                                   |
-| Bonus | Offline scorecard, voice, push       | To do                                                                   |
+|       | Feature                              | Status                                                            |
+| ----- | ------------------------------------ | ----------------------------------------------------------------- |
+| M1    | Sign up, log in, fan and admin roles | Done                                                              |
+| M2    | Sequenced ball feed and scorecard    | Done                                                              |
+| M3    | WebSocket feed with replay           | Done                                                              |
+| M4    | Predictions and leaderboard          | Done                                                              |
+| M5    | Fan chat                             | Done, with rate limit and rule-based moderation. AI check to come |
+| M6    | AI commentary and Ask the match      | To do                                                             |
+| M7    | Mobile UI                            | Done                                                              |
+| G1    | Two instances with Redis             | Done                                                              |
+| G2    | Innings summary                      | To do                                                             |
+| Bonus | Offline scorecard, voice, push       | To do                                                             |
 
 ## API so far
 
@@ -101,6 +103,14 @@ cp deploy/env.example deploy/.env   # then fill it in
 docker compose -f deploy/compose.yml up --build
 ```
 
+## The page
+
+React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for accessible menus, tabs and dialogs, NumberFlow for the rolling score, and a border effect adapted from Magic UI. The ground is drawn on a canvas by our own code in `apps/web/src/ground`.
+
+- Works from 320 px wide up to large screens, and with a keyboard alone.
+- Screen readers hear one line per over, and wickets as they fall, instead of every ball.
+- Respects the "reduce motion" setting.
+
 ## Things worth knowing
 
 - `over` counts completed overs, so ball `2.4` has `over: 2`.
@@ -119,5 +129,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Wrote the live feed, leader hand-over, load test and container setup                   |
 | 24 Dec       | Wrote the AWS setup and release scripts, and deployed the app                          |
 | 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat               |
+| 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                    |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

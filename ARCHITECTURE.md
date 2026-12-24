@@ -31,6 +31,9 @@ This describes what is built today. It grows with each step.
 - **`balls`**: one row per ball, keyed by `(match_id, seq)`.
 - **`predictions`**: one row per fan per over, which starts open and ends scored or void.
 - **`chat_messages`**: only messages that passed moderation.
+- **`commentary`**: lines written by the model, one per ball. Cleared together with the ball.
+- **`innings_summaries`**: a headline and three highlights per innings.
+- **`ai_usage`**: calls, tokens and cost per day and feature. This is what the spending limit reads.
 - **`wicket_alerts`**: one row per device that asked for alerts, for one match.
 
 The database enforces the rules it can: unique emails, unique sequence numbers, valid run and wicket combinations, and links to real players.
@@ -88,6 +91,51 @@ A message uses up the sender's allowance the moment it arrives, before moderatio
 Rules then block abuse in English and Hindi, including common disguises. They look at who an insult is aimed at, so "stupid shot" is allowed and "you are stupid" is not.
 
 Chat and balls do not wait for each other. A new message locks its match row very lightly, and the simulator uses a lock that allows it.
+
+### The model never supplies a fact
+
+Every AI feature is built the same way. Code owns the facts, the model owns only the wording or the choice, and code checks the result before a fan sees it.
+
+| Feature       | The model gets                | The model gives back     | Without a model                  |
+| ------------- | ----------------------------- | ------------------------ | -------------------------------- |
+| Commentary    | One ball, with no names in it | A sentence with gaps     | A line picked and filled by code |
+| Ask the match | The question and a topic list | Which topic it is        | Rules that read common wording   |
+| Summary       | Three sentences with gaps     | The same three, reworded | The original sentences           |
+| Moderation    | One message                   | Abuse or not             | Rules                            |
+
+A gap looks like `{batter}` or `{runs}`. Code fills it in afterwards. So if a reply contains a digit, a number word or a name, the model wrote a fact by itself and the line is thrown away. We do not try to judge whether that fact happens to be right. Commentary is also checked against the ball: a line may say "six" only if it was one.
+
+### Ask the match looks things up, it does not generate answers
+
+A question passes through three steps.
+
+1. **Understand.** Code finds the player, team, innings and over. Rules then match the remaining words to one of 33 topics. Every word must be accounted for, so "top scorer among left-handers" is not mistaken for "top scorer". If the rules are unsure, the model may pick a topic instead.
+2. **Look up.** Each topic is one small function over the stored balls.
+3. **Answer or refuse.** The function writes the sentence. If no topic fits, or the question names somebody who is not playing, it refuses.
+
+The worst a confused or manipulated model can do is pick the wrong topic. The answer would still be true, and it always says what it is about. It cannot show a fan its own words, because there is no path for them.
+
+We chose this over giving the model the scorecard and asking it to answer. That needs less code and handles more questions, but a model can misread a table and state a wrong number with confidence.
+
+### Nothing waits for the model
+
+- A ball goes out with a line written by code. The model's line follows as its own message.
+- A chat message waits one second at most. If the verdict comes later and says abuse, the message is taken down.
+- The rules' "no" is final. The model can block more messages, never allow more.
+- After four failures in a row, the model is left alone for 30 seconds.
+
+### Spending has a ceiling
+
+A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
+
+- Commentary is requested only while someone is watching or using the API.
+- If the model is slower than the match, waiting balls are written together in one call.
+- A daily budget is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
+- If a call times out, we record the most it could have cost.
+
+### Counting fans without storing anything
+
+Every two seconds each copy announces how many fans it has, and all copies add up what they hear. A copy that goes quiet for six seconds is no longer counted, so a crash cannot leave a wrong number behind.
 
 ### The page works the score out for itself
 
@@ -153,6 +201,8 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
 - **If Redis is down, rate limits are off.** The alternative is refusing every fan.
 - **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
+- **Ask the match covers about 33 topics.** Anything else is refused, even if the balls could answer it. A refusal is better than a wrong number.
+- **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "out of the screws" is refused on a ball that was not a wicket. The fan sees the plain line instead.
 - **One machine.** Two copies of the app survive a crash or an update, but not the loss of the machine itself.
 
 ## How it is tested
@@ -163,6 +213,8 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
+- **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.
+- **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. 22 planted bugs each made a test fail.
 - **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
 

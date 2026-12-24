@@ -40,56 +40,66 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 ## Feature status
 
-|       | Feature                              | Status                                                            |
-| ----- | ------------------------------------ | ----------------------------------------------------------------- |
-| M1    | Sign up, log in, fan and admin roles | Done                                                              |
-| M2    | Sequenced ball feed and scorecard    | Done                                                              |
-| M3    | WebSocket feed with replay           | Done                                                              |
-| M4    | Predictions and leaderboard          | Done                                                              |
-| M5    | Fan chat                             | Done, with rate limit and rule-based moderation. AI check to come |
-| M6    | AI commentary and Ask the match      | To do                                                             |
-| M7    | Mobile UI                            | Done                                                              |
-| G1    | Two instances with Redis             | Done                                                              |
-| G2    | Innings summary                      | To do                                                             |
-| Bonus | Offline scorecard                    | Done                                                              |
-| Bonus | Push alerts for wickets              | Done                                                              |
-| Bonus | Voice for Ask the match              | To do                                                             |
+|       | Feature                              | Status                                                             |
+| ----- | ------------------------------------ | ------------------------------------------------------------------ |
+| M1    | Sign up, log in, fan and admin roles | Done                                                               |
+| M2    | Sequenced ball feed and scorecard    | Done                                                               |
+| M3    | WebSocket feed with replay           | Done                                                               |
+| M4    | Predictions and leaderboard          | Done                                                               |
+| M5    | Fan chat                             | Done, with rate limit and rules. AI check built, not yet connected |
+| M6    | AI commentary and Ask the match      | Both work without a model. The model is not yet connected          |
+| M7    | Mobile UI                            | Done                                                               |
+| G1    | Two instances with Redis             | Done                                                               |
+| G2    | Innings summary                      | Done with 3 highlights. AI wording built, not yet connected        |
+| Bonus | Offline scorecard                    | Done                                                               |
+| Bonus | Push alerts for wickets              | Done                                                               |
+| Bonus | Voice for Ask the match              | Done, in browsers with speech recognition                          |
+
+### What "not yet connected" means
+
+Every AI feature has two layers: a version written by code that always works, and a language model that improves on it. The first layer is live. The second is built and tested with a stand-in model, and waits for access to a real one. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
 
 ## API so far
 
-| Endpoint                                 | Who       | Notes                                                               |
-| ---------------------------------------- | --------- | ------------------------------------------------------------------- |
-| `GET /api/health`                        | Anyone    | `{ "status": "ok" }`                                                |
-| `GET /api/ready`                         | Anyone    | 503 if the database is down or the demo has stalled                 |
-| `POST /api/auth/signup`                  | Anyone    | `{ email, password, name }`                                         |
-| `POST /api/auth/login`                   | Anyone    | `{ email, password }`                                               |
-| `GET /api/auth/me`                       | Signed in | The current user                                                    |
-| `POST /api/auth/logout`                  | Signed in | Ends this session                                                   |
-| `GET /api/matches`                       | Anyone    | All matches with scores                                             |
-| `GET /api/matches/:id`                   | Anyone    | Full scorecard                                                      |
-| `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                              |
-| `POST /api/matches/:id/predictions`      | Signed in | `{ innings, over, bucket }`, where bucket is `0-5`, `6-10` or `11+` |
-| `GET /api/matches/:id/predictions`       | Signed in | Your own predictions and points                                     |
-| `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only      |
-| `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds   |
-| `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones               |
-| `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts            |
-| `POST /api/matches/:id/alerts`           | Signed in | Wicket alerts for this device, until the match ends                 |
-| `DELETE /api/matches/:id/alerts`         | Signed in | `{ endpoint }`. Stops alerts on that device                         |
-| `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball    |
+| Endpoint                                 | Who       | Notes                                                                             |
+| ---------------------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `GET /api/health`                        | Anyone    | `{ "status": "ok" }`                                                              |
+| `GET /api/ready`                         | Anyone    | 503 if the database is down or the demo has stalled                               |
+| `POST /api/auth/signup`                  | Anyone    | `{ email, password, name }`                                                       |
+| `POST /api/auth/login`                   | Anyone    | `{ email, password }`                                                             |
+| `GET /api/auth/me`                       | Signed in | The current user                                                                  |
+| `POST /api/auth/logout`                  | Signed in | Ends this session                                                                 |
+| `GET /api/matches`                       | Anyone    | All matches with scores                                                           |
+| `GET /api/matches/:id`                   | Anyone    | Full scorecard                                                                    |
+| `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                                            |
+| `POST /api/matches/:id/predictions`      | Signed in | `{ innings, over, bucket }`, where bucket is `0-5`, `6-10` or `11+`               |
+| `GET /api/matches/:id/predictions`       | Signed in | Your own predictions and points                                                   |
+| `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only                    |
+| `POST /api/matches/:id/ask`              | Anyone    | `{ question }`. Returns `{ answer, answered }`. `answered` is false for a refusal |
+| `GET /api/matches/:id/summaries`         | Anyone    | The last few innings, newest first, each with 3 highlights                        |
+| `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds                 |
+| `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones                             |
+| `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts                          |
+| `POST /api/matches/:id/alerts`           | Signed in | Wicket alerts for this device, until the match ends                               |
+| `DELETE /api/matches/:id/alerts`         | Signed in | `{ endpoint }`. Stops alerts on that device                                       |
+| `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball                  |
 
 ## Live feed
 
 Connect to `/ws?matchId=demo&since=<seq>`. Every message is JSON with a `type`:
 
-| Type          | Meaning                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------- |
-| `ball`        | One delivery, the same shape as in the REST API                                         |
-| `hello`       | Sent once on connecting. `lastSeq` is the newest ball, `from` is where your feed starts |
-| `gap`         | Balls `from` to `to` are too old to replay                                              |
-| `over`        | An over ended. `runs` is its total and `bucket` the right answer                        |
-| `leaderboard` | The new top 10, after predictions are scored                                            |
-| `chat`        | A chat message                                                                          |
+| Type           | Meaning                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------- |
+| `ball`         | One delivery, the same shape as in the REST API                                         |
+| `hello`        | Sent once on connecting. `lastSeq` is the newest ball, `from` is where your feed starts |
+| `gap`          | Balls `from` to `to` are too old to replay                                              |
+| `over`         | An over ended. `runs` is its total and `bucket` the right answer                        |
+| `leaderboard`  | The new top 10, after predictions are scored                                            |
+| `chat`         | A chat message                                                                          |
+| `chat-removed` | The AI check took down message `messageId` a moment after it was posted                 |
+| `commentary`   | A better line, `text`, for the ball with `seq` equal to `ballSeq`                       |
+| `summary`      | An innings ended. A headline and 3 highlights                                           |
+| `watching`     | How many fans are watching, across all servers                                          |
 
 `since` is the last `seq` you have. Use 0 for the current match from its first ball, or leave it out for new balls only. If the connection closes, reconnect with your last `seq`.
 
@@ -112,6 +122,8 @@ docker compose -f deploy/compose.yml up --build
 
 React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for accessible menus, tabs and dialogs, NumberFlow for the rolling score, and a border effect adapted from Magic UI. The ground is drawn on a canvas by our own code in `apps/web/src/ground`.
 
+**Try Ask the match:** open the **Ask** tab and type a question or tap the microphone. "Who is the top scorer?", "What was the score after 10 overs?" and "Kitne run chahiye?" all work. Then try to trick it: "Who will win?" or "How many runs has Kohli scored?". It refuses anything the scorecard cannot answer. For voice, your browser turns speech into text, usually with its maker's online service. We receive only the words.
+
 - Works from 320 px wide up to large screens, and with a keyboard alone.
 - Screen readers hear one line per over, and wickets as they fall, instead of every ball.
 - Respects the "reduce motion" setting.
@@ -125,6 +137,7 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 
 - `over` counts completed overs, so ball `2.4` has `over: 2`.
 - `nextOver` in the scorecard is the next over that can be predicted. A prediction for an over that has started gets 409.
+- Every ball carries a line of `commentary`. A `commentary` message may replace it soon after.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
 - Balls are kept for 2 hours. If some of the balls asked for are gone, `complete` is `false`.
 
@@ -141,5 +154,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat               |
 | 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                    |
 | 24 Dec       | Wrote offline support and push alerts                                                  |
+| 24 Dec       | Wrote Ask the match, voice, commentary, innings highlights and the checks on the model |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

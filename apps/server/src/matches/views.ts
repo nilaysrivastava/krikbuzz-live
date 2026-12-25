@@ -12,6 +12,7 @@ import {
   runRate,
   symbolFor,
   teamById,
+  teamOf,
   zoneFor,
 } from '@krikbuzz/engine';
 import { lineFor } from '../commentary/pick.ts';
@@ -76,9 +77,18 @@ export function ballView(ball: BallRow) {
         : null,
     speedKph: ball.speedKph,
     score: scoreView(ball.scoreRuns, ball.scoreWickets, ball.scoreLegalBalls),
+    winChance: chanceView(ball),
     ...commentaryView(ball),
     at: ball.createdAt.toISOString(),
   };
+}
+
+/** Each side's chance of winning after this ball, in per cent, by team id. */
+function chanceView({ winChance, innings, strikerId, bowlerId }: BallRow) {
+  if (winChance === null) return null;
+  const [batting, bowling] = [teamOf(strikerId), teamOf(bowlerId)];
+  const [first, second] = innings === 1 ? [batting, bowling] : [bowling, batting];
+  return { [first]: winChance, [second]: 100 - winChance };
 }
 
 /**

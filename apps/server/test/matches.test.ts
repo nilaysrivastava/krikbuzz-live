@@ -277,3 +277,28 @@ test('cleaning up removes week-old chat and ended sessions, and keeps the rest',
   expect(await h.sql`select 1 from sessions where expires_at < now()`).toHaveLength(0);
   expect((await h.call('GET', '/api/auth/me', { token })).status).toBe(200);
 });
+
+test('every ball carries each side’s chance of winning, settled by the last one', async () => {
+  const h = await createHarness();
+  try {
+    let ended = false;
+    while (!ended) {
+      ended = (await h.next())?.matchEnded ?? true;
+    }
+    const { balls } = (await h.call('GET', '/api/matches/demo/balls?since=0')).body;
+    const { match } = (await h.call('GET', '/api/matches/demo')).body;
+    for (const { winChance } of balls) {
+      expect(Object.keys(winChance).sort()).toEqual(['comets', 'tuskers']);
+      expect(winChance.comets + winChance.tuskers).toBe(100);
+    }
+    const last = balls.at(-1).winChance;
+    const [first, second] = match.innings;
+    if (first.runs > second.runs) expect(last[first.teamId]).toBe(100);
+    else if (first.runs < second.runs) expect(last[second.teamId]).toBe(100);
+    else expect(last.comets).toBe(50);
+    // It is about the state of play, so it moves.
+    expect(new Set(balls.map(({ winChance }: Json) => winChance.comets)).size).toBeGreaterThan(10);
+  } finally {
+    await h.close();
+  }
+});

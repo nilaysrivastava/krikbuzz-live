@@ -55,15 +55,23 @@ The admin login is public so that judges can use it. Open the menu under the adm
 | Bonus | Push alerts for wickets              | Done                                         |
 | Bonus | Voice for Ask the match              | Done, in browsers with speech recognition    |
 
+Beyond the brief:
+
+| Feature    | What it does                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Win chance | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins  |
+| Season     | Every finished match with its scorecard and player of the match, and records for runs and wickets |
+
 ### How the AI features behave
 
-Every AI feature has two layers: a version written by code that always works, and a language model, Google's Gemini 3.5 Flash-Lite with 3.1 Flash-Lite as a backup, that improves on it. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
+Every AI feature has two layers: a version that always works without waiting for anything, and a language model, Google's Gemini 3.5 Flash-Lite with 3.1 Flash-Lite as a backup, that improves on it.
 
-- Every ball goes out at once with a line written by code. The model's line replaces it a few seconds later, but only while someone is watching.
-- The live site uses Gemini's free tier. When a minute's or a day's calls run out, commentary stops first and the code's versions carry on.
-- To run it with your own key, set `GEMINI_API_KEY`. Without one, everything still works from code.
+- **Every ball has a line written by an AI.** It goes out at once with one from a bank of over 300, which Claude wrote ahead of time. Code picks a line that fits the ball and fills in the facts. In the API, `commentaryBy` is `ai-bank`.
+- While someone is watching, Gemini also writes a line for that very ball, which replaces the first a few seconds later. The page marks it with a spark, and `commentaryBy` is `ai`.
+- The live site uses Gemini's free tier. When a minute's or a day's calls run out, live commentary stops first and the bank carries on.
+- To run it with your own key, set `GEMINI_API_KEY`. Without one, everything still works.
 
-## API so far
+## API
 
 | Endpoint                                 | Who       | Notes                                                                             |
 | ---------------------------------------- | --------- | --------------------------------------------------------------------------------- |
@@ -81,6 +89,9 @@ Every AI feature has two layers: a version written by code that always works, an
 | `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only                    |
 | `POST /api/matches/:id/ask`              | Anyone    | `{ question }`. Returns `{ answer, answered }`. `answered` is false for a refusal |
 | `GET /api/matches/:id/summaries`         | Anyone    | The last few innings, newest first, each with 3 highlights                        |
+| `GET /api/matches/:id/results`           | Anyone    | Finished matches, newest first. `?before=<run>` for older ones                    |
+| `GET /api/matches/:id/results/:run`      | Anyone    | The full scorecard of a finished match                                            |
+| `GET /api/matches/:id/season`            | Anyone    | Matches won by each side, and the season's records                                |
 | `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds                 |
 | `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones                             |
 | `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts                          |
@@ -103,6 +114,7 @@ Connect to `/ws?matchId=demo&since=<seq>`. Every message is JSON with a `type`:
 | `chat-removed` | The AI check took down message `messageId` a moment after it was posted                 |
 | `commentary`   | A better line, `text`, for the ball with `seq` equal to `ballSeq`                       |
 | `summary`      | An innings ended. A headline and 3 highlights                                           |
+| `result`       | A match has finished and is in the season. `run` is its number                          |
 | `watching`     | How many fans are watching, across all servers                                          |
 
 `since` is the last `seq` you have. Use 0 for the current match from its first ball, or leave it out for new balls only. If the connection closes, reconnect with your last `seq`.
@@ -142,6 +154,7 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 - `over` counts completed overs, so ball `2.4` has `over: 2`.
 - `nextOver` in the scorecard is the next over that can be predicted. A prediction for an over that has started gets 409.
 - Every ball carries a line of `commentary`. A `commentary` message may replace it soon after.
+- Every ball carries `winChance`, a percentage for each team that adds up to 100.
 - `since=0` starts at the first ball of the current match, because the demo never ends.
 - After 10 wrong passwords for one account, that address waits a minute. Each address may download 500 MB an hour from each copy of the app. Both answer 429.
 - Balls are kept for 1 hour. If some of the balls asked for are gone, `complete` is `false`.
@@ -163,5 +176,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Reviewed the app's security by attacking a local copy, and fixed what it found                      |
 | 25 Dec       | Tightened the server's AWS rights, and wrote the connection to Gemini and its limits                |
 | 25 Dec       | Tried the real model on live balls, chat and trick questions, then tuned prompts, checks and limits |
+| 25 Dec       | Wrote the bank of commentary lines, the season page and the win chance forecast                     |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

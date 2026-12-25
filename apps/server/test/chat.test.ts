@@ -2,8 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { ModelError } from '../src/ai/model.ts';
 import { breaksRules } from '../src/chat/moderation.ts';
 import { SlidingWindow } from '../src/limits.ts';
-import { playNextBall } from '../src/simulator/play-ball.ts';
-import { createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import { createHarness, type Harness, type Json } from './harness.ts';
 import { Fan, type LiveServer, startLiveServer } from './live.harness.ts';
 
 let h: Harness;
@@ -79,7 +78,7 @@ describe('sending a message', () => {
       create trigger slow before insert on balls for each row execute function slow();`);
     const token = await newFan();
     let bowled = false;
-    const bowling = playNextBall(h.sql, SECRET, 'demo', h.memory).then(() => {
+    const bowling = h.next().then(() => {
       bowled = true;
     });
     await h.sql`select pg_sleep(0.2)`;

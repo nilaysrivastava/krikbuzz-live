@@ -28,7 +28,7 @@ export function simulateDelivery(state: MatchState, random: Random, forced?: Out
     innings.bowlerId ?? chooseBowler(innings, state.oversPerInnings, random),
   );
   const striker = playerById(innings.strikerId);
-  const outcome = forced ?? pickWeighted(random, outcomeWeights(state, striker, bowler));
+  const outcome = forced ?? pickWeighted(random, oddsNow(state, striker, bowler));
   return buildDelivery(outcome, innings, bowler, random);
 }
 
@@ -128,25 +128,33 @@ function dismissal(
   }
 }
 
-/** Shapes the odds by batter, bowler, stage of the innings and, in a chase, the rate needed. */
-function outcomeWeights(
-  state: MatchState,
-  striker: Player,
-  bowler: Player,
-): Record<Outcome, number> {
+function oddsNow(state: MatchState, striker: Player, bowler: Player): Record<Outcome, number> {
   const innings = currentInnings(state);
   const totalBalls = state.oversPerInnings * BALLS_PER_OVER;
-  const progress = innings.legalBalls / totalBalls;
-  const edge = (striker.batting - bowler.bowling) / 100;
+  const needed =
+    innings.target === null
+      ? null
+      : runRate(innings.target - innings.runs, totalBalls - innings.legalBalls);
+  return outcomeWeights(
+    striker.batting - bowler.bowling,
+    aggressionAt(innings.legalBalls / totalBalls, needed),
+  );
+}
 
+/** How hard the batters attack: more at the start and the end, and in a chase as the rate climbs. */
+export function aggressionAt(progress: number, neededRate: number | null): number {
   let aggression = 0;
   if (progress < 0.3) aggression += 0.2;
   if (progress >= 0.75) aggression += 0.55;
-  if (innings.target !== null) {
-    const needed = runRate(innings.target - innings.runs, totalBalls - innings.legalBalls);
-    aggression += Math.min(0.7, Math.max(-0.35, (needed - 8.5) / 10));
+  if (neededRate !== null) {
+    aggression += Math.min(0.7, Math.max(-0.35, (neededRate - 8.5) / 10));
   }
+  return aggression;
+}
 
+/** The odds of each outcome, given how much better the batter is than the bowler. */
+export function outcomeWeights(skillGap: number, aggression: number): Record<Outcome, number> {
+  const edge = skillGap / 100;
   const scale = (factor: number) => Math.max(0.15, factor);
   return {
     dot: 33 * scale(1 - 0.35 * aggression - 0.5 * edge),

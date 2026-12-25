@@ -1,4 +1,11 @@
-import { applyDelivery, createMatch, type MatchState, nextOver, teamById } from '@krikbuzz/engine';
+import {
+  applyDelivery,
+  createMatch,
+  type MatchState,
+  nextOver,
+  teamById,
+  teamOf,
+} from '@krikbuzz/engine';
 import type { BallMessage } from '../../../server/src/matches/views.ts';
 
 export type Ball = BallMessage;
@@ -69,8 +76,6 @@ export function hasClosed(shown: MatchView, newest: MatchView): boolean {
   );
 }
 
-export const teamOf = (playerId: string): string => playerId.slice(0, playerId.lastIndexOf('-'));
-
 function openingState(first: Ball, oversPerInnings: number): MatchState {
   const side = (teamId: string) => ({
     teamId,
@@ -80,4 +85,15 @@ function openingState(first: Ball, oversPerInnings: number): MatchState {
     [side(teamOf(first.batter.id)), side(teamOf(first.bowler.id))],
     oversPerInnings,
   );
+}
+
+/** How far one ball moved the chance of winning, and towards whom. Null if we cannot tell. */
+export function swingOf(balls: Ball[], index: number): { to: string; by: number } | null {
+  const now = balls[index]?.winChance;
+  const before = balls[index - 1]?.winChance;
+  if (!now || !before) return null;
+  const [to, by] = Object.keys(now)
+    .map((team) => [team, (now[team] ?? 0) - (before[team] ?? 0)] as const)
+    .reduce((most, one) => (one[1] > most[1] ? one : most));
+  return { to, by };
 }

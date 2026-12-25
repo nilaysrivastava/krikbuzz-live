@@ -1,5 +1,5 @@
-import { teamById } from '@krikbuzz/engine';
-import { type Ball, teamOf } from '../lib/match.ts';
+import { teamById, teamOf } from '@krikbuzz/engine';
+import type { Ball } from '../lib/match.ts';
 import { Camera, type Point } from './camera.ts';
 import { type Colours, drawPlayer, drawStadium } from './stadium.ts';
 import { RUN_UP_MS, shotTiming } from './timing.ts';

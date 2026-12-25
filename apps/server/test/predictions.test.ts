@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { Bus } from '../src/live/bus.ts';
 import { finishOver } from '../src/predictions/live.ts';
 import { leaderboard, settleOvers } from '../src/predictions/store.ts';
-import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
-import { createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import type { PlayedBall } from '../src/simulator/play-ball.ts';
+import { createHarness, type Harness, type Json } from './harness.ts';
 import { Fan, startLiveServer } from './live.harness.ts';
 
 let h: Harness;
@@ -30,7 +30,7 @@ const board = async (query = '') =>
 /** Bowls until an over ends, and returns what the leader would be told about it. */
 async function playToEndOfOver(): Promise<PlayedBall & { runs: number; over: number }> {
   for (;;) {
-    const played = await playNextBall(h.sql, SECRET, 'demo', h.memory);
+    const played = await h.next();
     if (played?.overEnded) return { ...played, ...played.overEnded };
   }
 }

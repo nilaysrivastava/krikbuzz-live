@@ -40,6 +40,7 @@ const ball = (over: Partial<BallRow> = {}): BallRow => ({
   scoreRuns: 0,
   scoreWickets: 0,
   scoreLegalBalls: 1,
+  winChance: 50,
   createdAt: new Date(),
   ...over,
 });

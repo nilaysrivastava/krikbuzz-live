@@ -1,5 +1,11 @@
 import { createHmac } from 'node:crypto';
-import { applyDelivery, type MatchState, seededRandom, simulateDelivery } from '@krikbuzz/engine';
+import {
+  applyDelivery,
+  type MatchState,
+  seededRandom,
+  simulateDelivery,
+  winChance,
+} from '@krikbuzz/engine';
 import type { Sql } from '../db/client.ts';
 import {
   type BallRow,
@@ -38,6 +44,8 @@ export async function playNextBall(
   secret: string,
   matchId: string,
   memory: Map<string, Snapshot> = new Map(),
+  /** How many finishes to play out for the win chance. Tests, which bowl thousands of balls, use few. */
+  plays = 1_000,
 ): Promise<PlayedBall | null> {
   const played = await sql.begin(async (tx) => {
     const [locked] = await tx<MatchRow[]>`
@@ -60,7 +68,10 @@ export async function playNextBall(
     const delivery = simulateDelivery(state, random, match.nextOutcome ?? undefined);
     const result = applyDelivery(state, delivery);
 
-    const [ball] = await insertBall(tx, matchId, seq, match.runNo, result.ball);
+    // About 20 ms. Seeded with `seq`, so a ball that has to be tried again gets the same answer.
+    const chance = winChance(result.state, seq, plays)[state.sides[0].teamId] ?? 50;
+
+    const [ball] = await insertBall(tx, matchId, seq, match.runNo, result.ball, chance);
     if (!ball) throw new Error('The ball was not stored');
     const [updated] = await tx<MatchRow[]>`
       update matches set

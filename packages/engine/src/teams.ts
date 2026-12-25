@@ -80,3 +80,6 @@ export function playerById(id: string): Player {
   if (!player) throw new Error(`Unknown player: ${id}`);
   return player;
 }
+
+/** Which team a player is in, by id. Ids look like "comets-3". */
+export const teamOf = (playerId: string): string => playerId.slice(0, playerId.lastIndexOf('-'));

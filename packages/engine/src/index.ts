@@ -1,6 +1,7 @@
 export * from './describe.ts';
 export * from './field.ts';
 export * from './figures.ts';
+export * from './forecast.ts';
 export * from './predictions.ts';
 export * from './random.ts';
 export * from './scoring.ts';

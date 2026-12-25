@@ -18,6 +18,7 @@ import { Scorecard } from './components/Scorecard';
 import { Season } from './components/Season';
 import { Stage } from './components/Stage';
 import { Summary } from './components/Summary';
+import { WinChance } from './components/WinChance';
 import { useLive } from './lib/live';
 import { useSession } from './lib/session';
 import { cn } from './lib/utils';
@@ -58,6 +59,9 @@ export function App() {
         {(view || !error) && (
           <>
             <div className="lg:order-2">
+              <Panel on={['live']} tab={tab} label="Win chance" className="empty:hidden">
+                <WinChance />
+              </Panel>
               <Panel on={['live']} tab={tab} label="At the crease">
                 <Crease />
               </Panel>

@@ -31,8 +31,9 @@ This describes what is built today. It grows with each step.
 - **`balls`**: one row per ball, keyed by `(match_id, seq)`.
 - **`predictions`**: one row per fan per over, which starts open and ends scored or void.
 - **`chat_messages`**: only messages that passed moderation.
-- **`commentary`**: lines written by the model, one per ball. Cleared together with the ball.
+- **`commentary`**: lines the model wrote for one ball. Cleared together with the ball.
 - **`innings_summaries`**: a headline and three highlights per innings.
+- **`finished_matches`, `player_figures`**: the final scorecard of every match, and what each player did in it. Kept for good.
 - **`ai_usage`**: calls, tokens and cost per day and feature. This is what the spending limit reads.
 - **`wicket_alerts`**: one row per device that asked for alerts, for one match.
 
@@ -42,7 +43,9 @@ The database enforces the rules it can: unique emails, unique sequence numbers, 
 
 ### Balls are the only source of truth
 
-The scorecard is never stored. It is worked out by replaying balls through `applyDelivery`. A stored scorecard could drift from its balls; this one cannot. Replaying a whole match takes about 13 ms, and each server remembers its latest result so it usually replays only the newest ball.
+While a match is on, its scorecard is never stored. It is worked out by replaying balls through `applyDelivery`. A stored scorecard could drift from its balls; this one cannot. Replaying a whole match takes about 13 ms, and each server remembers its latest result so it usually replays only the newest ball.
+
+Balls are cleared after an hour, so a finished match is copied once: its scorecard, and each player's figures for the season's records. The copy is safe because the score of a finished match can no longer change. Before it is saved, the total is compared with the one stored with the last ball. The leader looks for finished matches that are not kept yet, instead of being told about them, so one that ended during a crash is not lost.
 
 ### One transaction per ball
 
@@ -72,7 +75,7 @@ Only one copy bowls. It holds a Postgres advisory lock, which belongs to its dat
 
 ### One slow phone cannot hurt everyone
 
-Messages wait in memory for fans who read slowly. Past 2 MB the fan is disconnected, and gets everything they missed when they reconnect.
+Messages wait in memory for fans who read slowly. Past 256 KB, about ten minutes of balls, the fan is disconnected, and gets everything they missed when they reconnect.
 
 ### Predictions lock at the exact ball
 
@@ -96,14 +99,31 @@ Chat and balls do not wait for each other. A new message locks its match row ver
 
 Every AI feature is built the same way. Code owns the facts, the model owns only the wording or the choice, and code checks the result before a fan sees it.
 
-| Feature       | The model gets                | The model gives back     | Without a model                  |
-| ------------- | ----------------------------- | ------------------------ | -------------------------------- |
-| Commentary    | One ball, with no names in it | A sentence with gaps     | A line picked and filled by code |
-| Ask the match | The question and a topic list | Which topic it is        | Rules that read common wording   |
-| Summary       | Three sentences with gaps     | The same three, reworded | The original sentences           |
-| Moderation    | One message                   | Abuse or not             | Rules                            |
+| Feature       | The model gets                | The model gives back     | Without a model                 |
+| ------------- | ----------------------------- | ------------------------ | ------------------------------- |
+| Commentary    | One ball, with no names in it | A sentence with gaps     | A line from the bank, see below |
+| Ask the match | The question and a topic list | Which topic it is        | Rules that read common wording  |
+| Summary       | Three sentences with gaps     | The same three, reworded | The original sentences          |
+| Moderation    | One message                   | Abuse or not             | Rules                           |
 
 A gap looks like `{batter}` or `{runs}`. Code fills it in afterwards. So if a reply contains a digit, a number word or a name, the model wrote a fact by itself and the line is thrown away. We do not try to judge whether that fact happens to be right. Commentary is also checked against the ball: a line may say "six" only if it was one. It may not name a shot or a delivery, such as a sweep or a yorker, because the ball's data does not say which it was.
+
+### Every ball has a line an AI wrote
+
+The free tier does not allow a call for every ball, and a call takes longer than a fan should wait. So there are two sources of commentary.
+
+1. **The bank:** over 300 lines written by an AI ahead of time, all with gaps. Code picks one that fits, fills in the facts and sends it out with the ball. A line is not used again until the others of its kind have had their turn.
+2. **Live:** while someone is watching, the model also writes a line for that very ball, which replaces the first a few seconds later. The page marks these with a spark.
+
+Both pass the same check, on the ball they are used for. A bank line about pace is passed over when a spinner is bowling.
+
+### The win chance is counted, not guessed
+
+After every ball, the server plays out the rest of the match 1,000 times and counts who wins. No language model is involved. It is stored with the ball, so replays, charts and the offline page have it too.
+
+The real simulator tracks every player's figures, which is too slow to run 1,000 times. `forecast.ts` is a stripped-down copy that uses the same odds and takes about 20 ms. Two copies of the same rules can drift apart, so tests compare their results.
+
+We checked it against 406 full matches, asking every four overs. When it said about 25%, that side won 24% of the time. At 74% it was 74%, and at 85% it was 84%. The largest difference in any group was 4 points.
 
 ### Ask the match looks things up, it does not generate answers
 
@@ -119,7 +139,8 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 
 ### Nothing waits for the model
 
-- A ball goes out with a line written by code. The model's line follows as its own message.
+- A ball goes out with a line from the bank. One written live follows as its own message.
+- A fan sees their own chat message at once, marked as being checked. Others see it after the check.
 - A chat message waits up to 2.5 seconds for a verdict, which usually takes one or two. If abuse is found later than that, the message is taken down.
 - Only a fan's first two messages in ten seconds wait that long. The others wait one second. Otherwise six slow messages in a row would outlast the ten seconds of the rate limit and never reach it.
 - The rules' "no" is final. The model can block more messages, never allow more.
@@ -231,13 +252,14 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **The AI check on chat has limits.** On the free tier, a busy chat can use up the calls of a minute or a day. Then the rules decide alone, and they miss some disguises, such as upside-down text.
 - **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
 - **Ask the match covers about 33 topics.** Anything else is refused, even if the balls could answer it. A refusal is better than a wrong number.
-- **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "a second look" is refused on a ball that did not bring two runs. The fan sees the plain line instead.
+- **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "a second look" is refused on a ball that did not bring two runs. The fan keeps the line from the bank instead.
 - **One machine.** Two copies of the app survive a crash or an update, but not the loss of the machine itself.
 
 ## How it is tested
 
 - **Engine:** 400 simulated matches are recounted separately from their balls and compared with the scorecard. The rules were also broken on purpose, one at a time, to confirm that a test fails each time.
 - **Contract:** the real server against a real Postgres, including 10 signups for one email at once, 25 servers bowling at once, and a database failure halfway through a ball.
+- **Win chance:** compared with 3,000 real simulated matches, and with the scores of 500 more.
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
@@ -252,7 +274,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 
 1. **Chat.** Every message goes to every fan, so traffic grows with fans multiplied by messages. It would need sampling or smaller groups long before anything else fails.
 2. **Bandwidth.** A ball is about 800 bytes, so 100,000 fans means 80 MB per ball, or roughly 260 Mbit/s on average. Sending only what changed would cut most of it.
-3. **Connections per process.** One Node process handles perhaps 10,000 comfortably, so about ten copies. Redis already lets us add them.
+3. **Connections per process.** Each copy stops at 5,000 connections, so 100,000 fans need 20 copies. Redis already lets us add them. One process could probably hold more, but we have not measured it.
 4. **Everyone reconnecting at once** after a restart. Replay is served from memory and fans wait a random moment before reconnecting, which spreads the load.
 
 The database is not on this list. It stores one ball every 2.5 seconds however many fans are watching.

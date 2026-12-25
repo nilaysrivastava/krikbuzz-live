@@ -3,8 +3,7 @@ import { type Bus, LocalBus } from '../src/live/bus.ts';
 import { Hub } from '../src/live/hub.ts';
 import { acceptLiveConnections } from '../src/live/upgrade.ts';
 import { ballView } from '../src/matches/views.ts';
-import { playNextBall } from '../src/simulator/play-ball.ts';
-import { buildApp, type Harness, type Json, SECRET } from './harness.ts';
+import { buildApp, type Harness, type Json } from './harness.ts';
 
 export interface LiveServer {
   url: string;
@@ -39,7 +38,7 @@ export async function startLiveServer(
 export async function bowlLive(h: Harness, bus: Bus, count: number): Promise<number> {
   let seq = 0;
   for (let i = 0; i < count; i++) {
-    const played = await playNextBall(h.sql, SECRET, 'demo', h.memory);
+    const played = await h.next();
     if (!played) throw new Error('The demo is not live');
     bus.publish(JSON.stringify(ballView(played.ball)));
     seq = played.ball.seq;

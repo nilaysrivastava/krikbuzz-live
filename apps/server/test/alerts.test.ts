@@ -12,7 +12,7 @@ import { getVapidHeaders } from 'web-push';
 import { alertFor, sendAlerts, WELCOME } from '../src/alerts/live.ts';
 import { isPushService, signingKey } from '../src/alerts/push.ts';
 import { createLogger } from '../src/log.ts';
-import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
+import type { PlayedBall } from '../src/simulator/play-ball.ts';
 import { ADMIN, createHarness, FAN, type Harness, SECRET } from './harness.ts';
 
 let h: Harness;
@@ -45,7 +45,7 @@ async function turnOn(token = fan, body = device()) {
   return body.endpoint;
 }
 async function bowl(): Promise<PlayedBall> {
-  const played = await playNextBall(h.sql, SECRET, 'demo', h.memory);
+  const played = await h.next();
   if (!played) throw new Error('No ball');
   await sendAlerts(h.sql, h.push, createLogger(h.config), played);
   return played;

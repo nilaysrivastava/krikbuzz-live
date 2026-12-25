@@ -13,7 +13,7 @@ import { openLineFor } from './pick.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
-/** Older balls than this have scrolled away. They keep the line written by code. */
+/** Older balls than this have scrolled away. They keep the line from the bank. */
 const MAX_WAITING = 8;
 
 const INSTRUCTIONS = `You are a cricket commentator writing for fans who follow a match on their phones.

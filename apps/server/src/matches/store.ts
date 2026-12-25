@@ -54,6 +54,8 @@ export interface BallRow {
   scoreRuns: number;
   scoreWickets: number;
   scoreLegalBalls: number;
+  /** For the side batting first, in per cent. */
+  winChance: number | null;
   createdAt: Date;
   /** The line written by the model, if there is one yet. */
   commentary?: string | null;
@@ -90,6 +92,7 @@ export function insertBall(
   seq: number,
   run: number,
   b: ScoredBall,
+  winChance: number,
 ) {
   const row = {
     matchId,
@@ -113,6 +116,7 @@ export function insertBall(
     scoreRuns: b.scoreAfter.runs,
     scoreWickets: b.scoreAfter.wickets,
     scoreLegalBalls: b.scoreAfter.legalBalls,
+    winChance,
   };
   return sql<BallRow[]>`insert into balls ${sql(row)} returning *`;
 }

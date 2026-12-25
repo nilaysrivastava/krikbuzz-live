@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createLogger } from '../src/log.ts';
 import { keepMissedResults, keepResult } from '../src/results/live.ts';
 import { keepFinished } from '../src/results/store.ts';
-import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
-import { createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import type { PlayedBall } from '../src/simulator/play-ball.ts';
+import { createHarness, type Harness, type Json } from './harness.ts';
 
 let h: Harness;
 let heard: Json[] = [];
@@ -19,7 +19,7 @@ const keep = (played: PlayedBall) => keepResult(h.sql, h.bus, createLogger(h.con
 /** Bowls to the end of the match. `after` runs on every ball, as the leader's own work does. */
 async function finishMatch(after: (played: PlayedBall) => Promise<void> = keep): Promise<number> {
   for (;;) {
-    const played = await playNextBall(h.sql, SECRET, 'demo', h.memory);
+    const played = await h.next();
     if (!played) throw new Error('No ball');
     await after(played);
     if (played.matchEnded) return played.match.runNo;

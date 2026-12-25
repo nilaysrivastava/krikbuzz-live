@@ -15,7 +15,7 @@ import { type Bus, LocalBus } from '../src/live/bus.ts';
 import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
 import type { Snapshot } from '../src/matches/store.ts';
-import { playNextBall } from '../src/simulator/play-ball.ts';
+import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
 
 export const ADMIN = { email: 'admin@test.dev', password: 'admin-password' };
 export const FAN = { email: 'fan@test.dev', password: 'fan-password' };
@@ -88,6 +88,8 @@ export interface Harness {
   /** Connected only if the harness was made with it. */
   model: FakeModel;
   bus: LocalBus;
+  /** Bowls one ball and returns everything about it, as the leader sees it. */
+  next: (matchId?: string) => Promise<PlayedBall | null>;
   /** Bowls balls straight away, with no timers involved. */
   bowl: (count: number, matchId?: string) => Promise<void>;
   call: (
@@ -133,6 +135,9 @@ export async function createHarness(
   const app = await buildApp(config, sql, { push, bus, ai });
   const memory = new Map<string, Snapshot>();
 
+  const next: Harness['next'] = (matchId = 'demo') =>
+    playNextBall(sql, SECRET, matchId, memory, 10);
+
   const call: Harness['call'] = async (method, url, { token, body } = {}) => {
     const response = await app.inject({
       method,
@@ -154,9 +159,10 @@ export async function createHarness(
     push,
     model,
     bus,
+    next,
     call,
     bowl: async (count, matchId = 'demo') => {
-      for (let i = 0; i < count; i++) await playNextBall(sql, SECRET, matchId, memory);
+      for (let i = 0; i < count; i++) await next(matchId);
     },
     login: async (who) => {
       const { status, body } = await call('POST', '/api/auth/login', { body: who });

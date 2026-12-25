@@ -1,4 +1,4 @@
-import { formatOvers, type MatchState, playerById, teamById } from '@krikbuzz/engine';
+import { formatOvers, type MatchState, playerById, teamById, teamOf } from '@krikbuzz/engine';
 import { Award, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Tabs } from 'radix-ui';
@@ -16,7 +16,7 @@ import { Sheet } from '@/ui/sheet';
 import { Notice, Skeleton } from '@/ui/states';
 import { InningsTabs } from './Scorecard';
 
-const colourOf = (playerId: string) => teamById(playerId.replace(/-\d+$/, '')).color;
+const colourOf = (playerId: string) => teamById(teamOf(playerId)).color;
 
 /** Every finished match, and the records they add up to. */
 export function Season() {

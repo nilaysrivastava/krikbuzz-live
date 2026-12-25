@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { LocalBus } from '../src/live/bus.ts';
 import { createLogger } from '../src/log.ts';
-import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
+import type { PlayedBall } from '../src/simulator/play-ball.ts';
 import { summariseInnings } from '../src/summary/live.ts';
-import { aiWith, createHarness, type Harness, type Json, SECRET } from './harness.ts';
+import { aiWith, createHarness, type Harness, type Json } from './harness.ts';
 
 let h: Harness;
 let heard: Json[];
@@ -23,7 +23,7 @@ const summarise = (played: PlayedBall, bus: LocalBus = h.bus) => {
 };
 async function finishInnings(): Promise<PlayedBall> {
   for (;;) {
-    const played = await playNextBall(h.sql, SECRET, 'demo', h.memory);
+    const played = await h.next();
     if (!played) throw new Error('No ball');
     await summarise(played);
     if (played.inningsEnded) return played;

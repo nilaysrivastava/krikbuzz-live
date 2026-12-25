@@ -5,11 +5,12 @@ import {
   seededRandom,
   simulateDelivery,
   TEAMS,
+  winChance,
 } from '@krikbuzz/engine';
 import { expect, test } from 'vitest';
 import type { BallRow } from '../../server/src/matches/store.ts';
 import { ballView } from '../../server/src/matches/views.ts';
-import { addBall, type Ball, hasClosed, type MatchView } from '../src/lib/match.ts';
+import { addBall, type Ball, hasClosed, type MatchView, swingOf } from '../src/lib/match.ts';
 import { rebuild } from '../src/lib/saved.ts';
 
 /** Balls exactly as the server would send them, for two matches in a row. */
@@ -42,6 +43,7 @@ function serverBalls(): Ball[] {
           scoreRuns: ball.scoreAfter.runs,
           scoreWickets: ball.scoreAfter.wickets,
           scoreLegalBalls: ball.scoreAfter.legalBalls,
+          winChance: winChance(state, balls.length, 20)[state.sides[0].teamId] ?? 50,
           createdAt: new Date(0),
         } as BallRow),
       );
@@ -125,4 +127,14 @@ test('a saved match gives the same scorecard, and a damaged one gives none', () 
   changed.balls[40].runsBat += 1;
   expect(rebuild(changed)).toBeNull();
   expect(rebuild({ oversPerInnings: 20, balls: [] })).toBeNull();
+});
+
+test('says which side a ball helped, and by how much', () => {
+  const at = (comets: number | null) =>
+    ({ winChance: comets === null ? null : { comets, tuskers: 100 - comets } }) as Ball;
+  expect(swingOf([at(50), at(62)], 1)).toEqual({ to: 'comets', by: 12 });
+  expect(swingOf([at(50), at(41)], 1)).toEqual({ to: 'tuskers', by: 9 });
+  // The first ball of a match, and balls bowled before this existed.
+  expect(swingOf([at(50)], 0)).toBeNull();
+  expect(swingOf([at(null), at(50)], 1)).toBeNull();
 });

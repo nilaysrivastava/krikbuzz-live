@@ -250,7 +250,7 @@ One Arm server on AWS EC2 in Sydney runs everything in containers: Caddy, two co
 - **Secrets** are encrypted in AWS Parameter Store. The server's role can read this app's settings and no others, and nothing secret is in the repo.
 - **Releases** replace the two copies one at a time, so the match never stops. `deploy/aws/release.sh` does this for any commit on `main`. For a few seconds the two copies hold different versions of the page, so Caddy looks for a missing file on both.
 
-Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 ms at worst. Most of that is the distance to Sydney, the only Region this AWS account may use.
+Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the median and 233 ms at worst. From India the median is about 150 ms. Most of that is the distance to Sydney, the only Region this AWS account may use.
 
 ## Trade-offs
 

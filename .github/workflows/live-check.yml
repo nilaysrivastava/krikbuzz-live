@@ -1,0 +1,26 @@
+name: Live check
+
+# Runs the judges' realtime check against the live site, from a machine that is not ours. Start it by
+# hand from the Actions page.
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: How long to watch
+        default: "45"
+
+permissions:
+  contents: read
+
+jobs:
+  fifty-fans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node scripts/load-test.ts https://13-236-151-30.sslip.io 50 "$SECONDS_TO_WATCH"
+        env:
+          SECONDS_TO_WATCH: ${{ inputs.seconds }}

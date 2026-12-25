@@ -48,6 +48,15 @@ export class Client {
     this.socket.send(message);
   }
 
+  /**
+   * Sends an empty frame, which browsers and other clients ignore. It is there for the network: if
+   * the ball sent just before was lost on the way, the phone now receives something after a gap and
+   * says so at once. With nothing following it, a lost ball is noticed only after most of a second.
+   */
+  nudge(): void {
+    if (this.open && this.live) this.socket.pong();
+  }
+
   /** Sends, then waits until the data has left this process. Used to pace long replays. */
   sendAndWait(message: string): Promise<void> {
     if (!this.open) return Promise.resolve();

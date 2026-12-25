@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { WebSocket as WebSocketClient } from 'ws';
 import { workWhileLeader } from '../src/cluster/leader.ts';
 import { DownloadLimit } from '../src/limits.ts';
 import { type Bus, LocalBus } from '../src/live/bus.ts';
@@ -44,6 +45,26 @@ describe('watching live', () => {
     expect(fan.messages.find((message) => message.type === 'ball')).toEqual(body.balls[0]);
     await fan.leave();
   });
+});
+
+test('an empty frame follows each ball, so the network notices at once if the ball was lost', async () => {
+  const socket = new WebSocketClient(`${server.url}/ws?matchId=demo`);
+  await once(socket, 'message'); // The greeting.
+  const seen: string[] = [];
+  socket.on('message', (data) => seen.push(JSON.parse(String(data)).type));
+  socket.on('pong', () => seen.push('empty frame'));
+  await bowlLive(h, server.bus, 1);
+  await once(socket, 'pong');
+  await bowlLive(h, server.bus, 1);
+  await once(socket, 'pong');
+  expect(seen.filter((type) => type !== 'watching')).toEqual([
+    'ball',
+    'empty frame',
+    'ball',
+    'empty frame',
+  ]);
+  socket.close();
+  await once(socket, 'close');
 });
 
 describe('catching up', () => {

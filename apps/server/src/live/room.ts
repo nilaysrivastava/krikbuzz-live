@@ -13,6 +13,8 @@ interface RecentBall {
 
 /** All the balls we keep anywhere, about an hour, so reconnects are answered from memory. */
 const KEEP_IN_MEMORY = 1_500;
+/** How long after a ball an empty frame follows it. Long enough not to be lost together with it. */
+const NUDGE_AFTER_MS = 100;
 /** Balls handed to a fan's connection at once. After that, wait until they have left. */
 const BURST = 50;
 
@@ -32,6 +34,7 @@ export class Room {
   private lastSeq = 0;
   private runFirstSeq = 1;
   private lastBallAt = Date.now();
+  private nudge: NodeJS.Timeout | undefined;
   /** Work on the ball sequence runs one step at a time, in the order it arrived. */
   private queue: Promise<unknown>;
   /** Resolves to false if there is no such match. */
@@ -182,6 +185,10 @@ export class Room {
     this.lastSeq = ball.seq;
     this.lastBallAt = Date.now();
     this.broadcast(ball.text);
+    clearTimeout(this.nudge);
+    this.nudge = setTimeout(() => {
+      for (const client of this.clients) client.nudge();
+    }, NUDGE_AFTER_MS);
   }
 
   private inOrder(step: () => Promise<void>): Promise<void> {

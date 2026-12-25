@@ -9,11 +9,13 @@ import { gapsFor } from './lines.ts';
  * Each word below claims something. A line may use it only if the ball's own data agrees.
  */
 const CLAIMS = {
-  wicket: /\b(out|wicket|gone|dismiss\w*|departs?|walks? back)\b/i,
+  // "Works it out to {zone}" is about the ball. "Is out" is always about the batter.
+  wicket:
+    /\b(is out|out(?! (to|into|towards?|of|wide|past|through|from)\b)|wicket|gone|dismiss\w*|departs?|walks? back)\b/i,
   bowled: /\b(bowled|timber|castled|stumps)\b/i,
   caught: /\b(caught|catch\w*|holds on)\b/i,
   lbw: /\b(lbw|trapped|plumb)\b/i,
-  stumped: /\b(stumped|stumping)\b/i,
+  stumped: /\b(stump|stumped|stumping)\b/i,
   runout: /\brun[ -]out\b/i,
   six: /\b(six|maximum|stands)\b/i,
   four: /\b(four|boundary|rope|fence)\b/i,

@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { type Model, ModelError, type ModelReply, type ModelRequest } from './model.ts';
 
@@ -7,6 +8,10 @@ const GOOGLE = 'https://generativelanguage.googleapis.com';
 
 /** The model may think a little before it writes, and that counts towards the length of its reply. */
 const ROOM_TO_THINK = 200;
+
+/** Google is short of room for a moment. The next try usually gets through. */
+const OVERLOADED = 503;
+const RETRY_AFTER_MS = 300;
 
 /** Google would not read the text, or would not repeat it, because of what it says. */
 const HARMFUL = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST']);
@@ -66,23 +71,30 @@ export function gemini(apiKey: string, address = GOOGLE): Model {
     async generate(request: ModelRequest): Promise<ModelReply> {
       const { instructions, input, maxTokens, signal } = request;
       const { $schema: _, ...schema } = request.schema;
-      const response = await fetch(`${address}/v1beta/models/${NAME}:generateContent`, {
-        method: 'POST',
-        // In a header, because addresses end up in logs.
-        headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instructions }] },
-          contents: [{ role: 'user', parts: [{ text: input }] }],
-          generationConfig: {
-            maxOutputTokens: maxTokens + ROOM_TO_THINK,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
-            responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
-          },
-          store: false,
-        }),
-        redirect: 'error',
-        signal,
-      });
+      const send = () =>
+        fetch(`${address}/v1beta/models/${NAME}:generateContent`, {
+          method: 'POST',
+          // In a header, because addresses end up in logs.
+          headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instructions }] },
+            contents: [{ role: 'user', parts: [{ text: input }] }],
+            generationConfig: {
+              maxOutputTokens: maxTokens + ROOM_TO_THINK,
+              thinkingConfig: { thinkingLevel: 'MINIMAL' },
+              responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
+            },
+            store: false,
+          }),
+          redirect: 'error',
+          signal,
+        });
+      let response = await send();
+      if (response.status === OVERLOADED) {
+        await response.body?.cancel();
+        await wait(RETRY_AFTER_MS, null, { signal });
+        response = await send();
+      }
       if (!response.ok) throw await whyNot(response, apiKey);
 
       const { candidates, promptFeedback, usageMetadata } = success.parse(await response.json());

@@ -28,7 +28,7 @@ Facts come only from the ball:
 - Only a "spin" bowler spins or flights the ball. Only "fast" and "medium" bowlers have pace.
 - Do not mention earlier balls, the score, records, the crowd, umpires or the weather. You do not know them.
 
-Style: vary how you start, and do not start with {speed}. Mention the speed only now and then. "example" shows a plain way to say it. Do better than that, and do not copy it. Use only letters and simple punctuation.
+Style: vary how you start, and do not start with {speed}. "example" shows a plain way to say it. Do better than that, and do not copy it. Use only letters and simple punctuation.
 
 Good lines:
 - four: "{batter} leans into it and threads the gap at {zone} for four!"
@@ -54,6 +54,9 @@ function eventOf(ball: BallRow): string {
   return ['no run', 'single', 'two runs', 'three runs', 'four', 'five', 'six'][ball.runsBat] ?? '';
 }
 
+/** Offered the speed of every ball, the model reads out every one. */
+const worthTiming = ({ speedKph, seq }: BallRow) => speedKph >= 145 || seq % 5 === 0;
+
 /** What the model is told about a ball: its own data and nothing else. */
 function describe(ball: BallRow, index: number) {
   return {
@@ -61,7 +64,9 @@ function describe(ball: BallRow, index: number) {
     event: eventOf(ball),
     batHand: playerById(ball.strikerId).batHand,
     bowling: playerById(ball.bowlerId).bowlingStyle,
-    gaps: Object.keys(gapsFor(ball)).map((gap) => `{${gap}}`),
+    gaps: Object.keys(gapsFor(ball))
+      .filter((gap) => gap !== 'speed' || worthTiming(ball))
+      .map((gap) => `{${gap}}`),
     // With its gaps open, so that it shows how to leave them.
     example: openLineFor(ball),
   };

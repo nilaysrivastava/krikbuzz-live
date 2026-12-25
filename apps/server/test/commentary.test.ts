@@ -42,6 +42,7 @@ const ball = (over: Partial<BallRow> = {}): BallRow => ({
   ...over,
 });
 const four = ball({ runsBat: 4, shotDistance: 70 });
+const wides = ball({ extraType: 'wide', extraRuns: 5, isLegal: false });
 const caught = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
 
 const spinner =
@@ -102,6 +103,7 @@ describe('checking what the model wrote', () => {
     ['Too much width from {bowler}, and that races to the boundary.', four],
     ['{out} goes for glory and {fielder} takes a fine catch at {zone}.', caught],
     ['Beaten for pace. {bowler} is up at {speed}, and {batter} cannot score.', ball()],
+    ['{batter} works it out to {zone} and stays put. No run.', ball()],
     ['{fielder} pulls off a fine catch at {zone}, and {out} has to go.', caught],
     ['{bowler} flights it and {batter} waits. No run.', ball({ bowlerId: spinner })],
   ])('lets through: %s', (line, row) => {
@@ -128,7 +130,9 @@ describe('checking what the model wrote', () => {
     ['a delivery it was not told about', 'A yorker, and {batter} still finds four.', four],
     ['spin from a fast bowler', '{bowler} flights it, and {batter} hits four.', four],
     ['pace from a spinner', 'Too much heat for {batter}. No run.', ball({ bowlerId: spinner })],
-    ['a unit said twice', '{batter} helps himself to {runs} runs, all in one four.', four],
+    ['a unit said twice', 'Wide from {bowler}, and it costs {runs} runs.', wides],
+    ['a wicket hidden in plain words', '{batter} is out to a fine ball. No run.', ball()],
+    ['a total the bat did not need', '{batter} hits a four, for {runs}.', four],
     ['the speed as the first word', '{speed} from {bowler}, and it still goes for four.', four],
     ['a wicket without saying who is out', '{fielder} takes a fine catch at {zone}.', caught],
     ['nothing much', 'Four.', four],
@@ -322,6 +326,20 @@ describe('writing for a live match', () => {
       const [told] = JSON.parse(h.model.requests.at(-1)?.input ?? '[]');
       expect(told.event).toBe(event);
     }
+  });
+
+  test('offers the speed only when it is worth hearing', async () => {
+    h.model.reply = () => ({ lines: [] });
+    crowd.report('demo', 1);
+    await vi.waitFor(() => expect(crowd.isHere('demo')).toBe(true));
+    const offered = async (row: Partial<BallRow>) => {
+      writer.add(ball(row));
+      await writer.idle();
+      return JSON.parse(h.model.requests.at(-1)?.input ?? '[]')[0].gaps.includes('{speed}');
+    };
+    expect(await offered({ seq: 4, speedKph: 141 })).toBe(false);
+    expect(await offered({ seq: 4, speedKph: 147 })).toBe(true);
+    expect(await offered({ seq: 5, speedKph: 141 })).toBe(true);
   });
 
   test('ignores lines for balls it did not ask about', async () => {

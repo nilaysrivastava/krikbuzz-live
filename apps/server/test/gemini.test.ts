@@ -9,7 +9,15 @@ import type { Json } from './harness.ts';
 /** Stands in for Google, over real HTTP. The bodies follow Google's documentation. */
 let google: Server;
 let address: string;
-let answer: { status: number; body: unknown; delayMs?: number };
+interface Answer {
+  status: number;
+  body: unknown;
+  delayMs?: number;
+}
+let answer: Answer;
+/** Given before `answer`, one per request. */
+let first: Answer[] = [];
+let requests = 0;
 let received: { url: string; headers: IncomingHttpHeaders; body: Json };
 
 beforeAll(async () => {
@@ -17,7 +25,8 @@ beforeAll(async () => {
     let text = '';
     for await (const chunk of request) text += chunk;
     received = { url: request.url ?? '', headers: request.headers, body: JSON.parse(text) };
-    const { status, body, delayMs = 0 } = answer;
+    requests += 1;
+    const { status, body, delayMs = 0 } = first.shift() ?? answer;
     setTimeout(() => {
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -55,6 +64,8 @@ const errorFrom = async (): Promise<ModelError> => {
   return err;
 };
 beforeEach(() => {
+  first = [];
+  requests = 0;
   answer = wrote('{"abuse":false}');
 });
 
@@ -143,6 +154,25 @@ test('passes on how long Google wants us to wait', async () => {
   expect(await errorFrom()).toMatchObject({ reason: 'busy', retryAfterMs: 600_000 });
   answer = { status: 429, body: 'slow down' };
   expect(await errorFrom()).toMatchObject({ reason: 'busy', retryAfterMs: 0 });
+});
+
+test('tries once more when Google is overloaded, and only then', async () => {
+  const overloaded = { status: 503, body: { error: { status: 'UNAVAILABLE', message: 'busy' } } };
+  first = [overloaded];
+  expect((await ask()).output).toEqual({ abuse: false });
+  expect(requests).toBe(2);
+
+  requests = 0;
+  first = [overloaded, overloaded, overloaded];
+  expect(await errorFrom()).toMatchObject({ reason: 'failed' });
+  expect(requests).toBe(2);
+
+  // Asking again would only use up more of the allowance.
+  requests = 0;
+  first = [];
+  answer = tooMany('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', '30s');
+  await errorFrom();
+  expect(requests).toBe(1);
 });
 
 test('never repeats the key in an error, because errors are logged', async () => {

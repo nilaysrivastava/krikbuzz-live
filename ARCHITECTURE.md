@@ -103,7 +103,7 @@ Every AI feature is built the same way. Code owns the facts, the model owns only
 | Summary       | Three sentences with gaps     | The same three, reworded | The original sentences           |
 | Moderation    | One message                   | Abuse or not             | Rules                            |
 
-A gap looks like `{batter}` or `{runs}`. Code fills it in afterwards. So if a reply contains a digit, a number word or a name, the model wrote a fact by itself and the line is thrown away. We do not try to judge whether that fact happens to be right. Commentary is also checked against the ball: a line may say "six" only if it was one.
+A gap looks like `{batter}` or `{runs}`. Code fills it in afterwards. So if a reply contains a digit, a number word or a name, the model wrote a fact by itself and the line is thrown away. We do not try to judge whether that fact happens to be right. Commentary is also checked against the ball: a line may say "six" only if it was one. It may not name a shot or a delivery, such as a sweep or a yorker, because the ball's data does not say which it was.
 
 ### Ask the match looks things up, it does not generate answers
 
@@ -120,9 +120,10 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 ### Nothing waits for the model
 
 - A ball goes out with a line written by code. The model's line follows as its own message.
-- A chat message waits one second at most. If the verdict comes later and says abuse, the message is taken down.
+- A chat message waits up to 2.5 seconds for a verdict, which usually takes one or two. If abuse is found later than that, the message is taken down.
+- Only a fan's first two messages in ten seconds wait that long. The others wait one second. Otherwise six slow messages in a row would outlast the ten seconds of the rate limit and never reach it.
 - The rules' "no" is final. The model can block more messages, never allow more.
-- After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
+- If Google is overloaded, we try once more. After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
 - If the provider refuses to read a chat message because of what it says, that counts as abuse. A refusal is not a failure, so nobody can switch the model off by sending vile messages.
 
 ### One file knows which model we use
@@ -136,7 +137,7 @@ Fans' words are sent as data, apart from our instructions. No name, email or id 
 A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
 
 - Commentary is requested only while someone is watching or using the API.
-- The free tier allows only so many calls a minute and a day. So calls for commentary are spaced out, and the balls bowled meanwhile are written together. That leaves room for questions and chat.
+- The free tier allows 15 calls a minute, and we use 13. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
 - A daily budget of money and calls is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
 - A limit on calls per minute is shared through Redis. A feature that finds no room does not wait. It uses its version written in code.
 - If a call times out, we record the most it could have cost.
@@ -226,10 +227,10 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
 - **If Redis is down, the general request limit is off.** The alternative is refusing every fan. Limits on chat, sign-ups and wrong passwords carry on, counted by each copy for itself.
 - **The admin login is public,** so that judges can use it. All it can do is start a match and choose the next ball. It cannot stop the demo, read anything private or change anyone's role.
-- **Rules cannot catch every disguise.** Upside-down text still gets through until the AI check is connected.
+- **The AI check on chat has limits.** On the free tier, a busy chat can use up the calls of a minute or a day. Then the rules decide alone, and they miss some disguises, such as upside-down text.
 - **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
 - **Ask the match covers about 33 topics.** Anything else is refused, even if the balls could answer it. A refusal is better than a wrong number.
-- **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "out of the screws" is refused on a ball that was not a wicket. The fan sees the plain line instead.
+- **Some good lines are thrown away.** The checks on the model are strict, so an innocent phrase such as "a second look" is refused on a ball that did not bring two runs. The fan sees the plain line instead.
 - **One machine.** Two copies of the app survive a crash or an update, but not the loss of the machine itself.
 
 ## How it is tested

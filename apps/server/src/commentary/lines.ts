@@ -24,7 +24,9 @@ export function gapsFor(ball: BallRow): Gaps {
   }
   // Only a six is measured. For anything else the number would mean nothing to a fan.
   if (ball.runsBat === 6) gaps.distance = `${ball.shotDistance} metres`;
-  if (ball.runsBat + ball.extraRuns > 1) gaps.runs = `${ball.runsBat + ball.extraRuns} runs`;
+  // Only extras need a total. "Two", "four" and "six" are better words for what the bat scores.
+  const total = ball.runsBat + ball.extraRuns;
+  if (ball.extraType && total > 1) gaps.runs = `${total} runs`;
   return Object.fromEntries(Object.entries(gaps).filter(([, value]) => value !== undefined));
 }
 

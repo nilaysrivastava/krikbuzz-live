@@ -40,24 +40,28 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 ## Feature status
 
-|       | Feature                              | Status                                                             |
-| ----- | ------------------------------------ | ------------------------------------------------------------------ |
-| M1    | Sign up, log in, fan and admin roles | Done                                                               |
-| M2    | Sequenced ball feed and scorecard    | Done                                                               |
-| M3    | WebSocket feed with replay           | Done                                                               |
-| M4    | Predictions and leaderboard          | Done                                                               |
-| M5    | Fan chat                             | Done, with rate limit and rules. AI check built, not yet connected |
-| M6    | AI commentary and Ask the match      | Both work without a model. The model is not yet connected          |
-| M7    | Mobile UI                            | Done                                                               |
-| G1    | Two instances with Redis             | Done                                                               |
-| G2    | Innings summary                      | Done with 3 highlights. AI wording built, not yet connected        |
-| Bonus | Offline scorecard                    | Done                                                               |
-| Bonus | Push alerts for wickets              | Done                                                               |
-| Bonus | Voice for Ask the match              | Done, in browsers with speech recognition                          |
+|       | Feature                              | Status                                       |
+| ----- | ------------------------------------ | -------------------------------------------- |
+| M1    | Sign up, log in, fan and admin roles | Done                                         |
+| M2    | Sequenced ball feed and scorecard    | Done                                         |
+| M3    | WebSocket feed with replay           | Done                                         |
+| M4    | Predictions and leaderboard          | Done                                         |
+| M5    | Fan chat                             | Done, with rate limit, rules and an AI check |
+| M6    | AI commentary and Ask the match      | Done                                         |
+| M7    | Mobile UI                            | Done                                         |
+| G1    | Two instances with Redis             | Done                                         |
+| G2    | Innings summary                      | Done, with 3 highlights                      |
+| Bonus | Offline scorecard                    | Done                                         |
+| Bonus | Push alerts for wickets              | Done                                         |
+| Bonus | Voice for Ask the match              | Done, in browsers with speech recognition    |
 
-### What "not yet connected" means
+### How the AI features behave
 
-Every AI feature has two layers: a version written by code that always works, and a language model that improves on it. The first layer is live. The second is built and tested with a stand-in model, and waits for a key to a real one, Google's Gemini. To connect your own, set `GEMINI_API_KEY`. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
+Every AI feature has two layers: a version written by code that always works, and a language model, Google's Gemini 3.5 Flash-Lite, that improves on it. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
+
+- Every ball goes out at once with a line written by code. The model's line replaces it a few seconds later, but only while someone is watching.
+- The live site uses Gemini's free tier. When a minute's or a day's calls run out, commentary stops first and the code's versions carry on.
+- To run it with your own key, set `GEMINI_API_KEY`. Without one, everything still works from code.
 
 ## API so far
 
@@ -146,17 +150,18 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 
 This project is built with Claude Code (Claude Opus 5.6). Claude also proposed much of the design, which I reviewed and approved.
 
-| Date         | What the AI did                                                                        |
-| ------------ | -------------------------------------------------------------------------------------- |
-| 23 to 24 Dec | Analysed the brief, compared hosting options and drafted the build plan                |
-| 24 Dec       | Wrote the scoring engine, simulator, database schema, login, match API and their tests |
-| 24 Dec       | Wrote the live feed, leader hand-over, load test and container setup                   |
-| 24 Dec       | Wrote the AWS setup and release scripts, and deployed the app                          |
-| 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat               |
-| 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                    |
-| 24 Dec       | Wrote offline support and push alerts                                                  |
-| 24 Dec       | Wrote Ask the match, voice, commentary, innings highlights and the checks on the model |
-| 24 Dec       | Reviewed the app's security by attacking a local copy, and fixed what it found         |
-| 25 Dec       | Tightened the server's AWS rights, and wrote the connection to Gemini and its limits   |
+| Date         | What the AI did                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------- |
+| 23 to 24 Dec | Analysed the brief, compared hosting options and drafted the build plan                             |
+| 24 Dec       | Wrote the scoring engine, simulator, database schema, login, match API and their tests              |
+| 24 Dec       | Wrote the live feed, leader hand-over, load test and container setup                                |
+| 24 Dec       | Wrote the AWS setup and release scripts, and deployed the app                                       |
+| 24 Dec       | Made two design mockups, and wrote predictions, the leaderboard and chat                            |
+| 24 Dec       | Wrote the web app in the design I chose, and tested it in a browser                                 |
+| 24 Dec       | Wrote offline support and push alerts                                                               |
+| 24 Dec       | Wrote Ask the match, voice, commentary, innings highlights and the checks on the model              |
+| 24 Dec       | Reviewed the app's security by attacking a local copy, and fixed what it found                      |
+| 25 Dec       | Tightened the server's AWS rights, and wrote the connection to Gemini and its limits                |
+| 25 Dec       | Tried the real model on live balls, chat and trick questions, then tuned prompts, checks and limits |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

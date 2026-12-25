@@ -1,5 +1,5 @@
 import { teamById, teamOf } from '@krikbuzz/engine';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Share2, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { GroundScene } from '@/ground/scene';
@@ -7,10 +7,11 @@ import { shotTiming } from '@/ground/timing';
 import { useLive } from '@/lib/live';
 import { type Ball, swingOf } from '@/lib/match';
 import { useReel } from '@/lib/reel';
+import { cardFor, shareCard } from '@/lib/share';
 import { soundOf } from '@/lib/sound';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
-import { Commentary } from './Commentary';
+import { Commentary, useLine } from './Commentary';
 
 /** Time to read the line once the ball has landed. */
 const READ_MS = 2_700;
@@ -43,7 +44,8 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
   const [turn, setTurn] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<GroundScene>(null);
-  const ball = balls[at];
+  const ball = balls[Math.min(at, balls.length - 1)] as Ball; // Never opened without a ball.
+  const { text: line } = useLine(ball);
   const many = balls.length > 1;
   const last = at === balls.length - 1;
 
@@ -63,7 +65,7 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `turn` plays the same ball again
   useEffect(() => {
-    if (!ball || !scene.current) return;
+    if (!scene.current) return;
     setLanded(false);
     if (calm.matches) {
       scene.current.setInnings([ball]);
@@ -98,7 +100,6 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
     if (event.key === 'ArrowRight') go(at + 1);
   }
 
-  if (!ball) return null;
   const word = ball.wicket
     ? 'Out'
     : ball.runsBat === 6
@@ -155,11 +156,24 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
               {many && <span className="sr-only">{`. ${at + 1} of ${balls.length}`}</span>}
             </p>
           </div>
-          <Dialog.Close asChild>
-            <Button look="quiet" aria-label="Close" className="bg-deep/70 px-3">
-              <X aria-hidden="true" className="size-5" />
+          <div className="flex gap-2">
+            <Button
+              look="quiet"
+              aria-label="Share this ball"
+              className="bg-deep/70 px-3"
+              onClick={() => {
+                setPaused(true);
+                void shareCard(cardFor(ball, line));
+              }}
+            >
+              <Share2 aria-hidden="true" className="size-5" />
             </Button>
-          </Dialog.Close>
+            <Dialog.Close asChild>
+              <Button look="quiet" aria-label="Close" className="bg-deep/70 px-3">
+                <X aria-hidden="true" className="size-5" />
+              </Button>
+            </Dialog.Close>
+          </div>
         </div>
       </div>
 

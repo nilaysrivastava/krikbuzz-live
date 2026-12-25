@@ -1,11 +1,19 @@
-import { BUCKETS, type Bucket } from '@krikbuzz/engine';
+import {
+  BUCKETS,
+  type Bucket,
+  currentInnings,
+  formatOvers,
+  type MatchState,
+  teamById,
+} from '@krikbuzz/engine';
 import NumberFlow from '@number-flow/react';
-import { Bot as BotIcon, Flame } from 'lucide-react';
+import { Bot as BotIcon, Flame, Share2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo } from 'react';
 import { Bot, type BotPick, duelOf, streakOf } from '@/lib/bot';
 import { useLive } from '@/lib/live';
 import { usePredictions } from '@/lib/predictions';
+import { type Card, shareCard } from '@/lib/share';
 import { cn } from '@/lib/utils';
 
 const pretty = (bucket: string) => bucket.replace('-', '–');
@@ -61,6 +69,15 @@ export function Versus({
             </span>
             <Score who="Bot" points={duel.bot} ahead={duel.bot > duel.me} end />
           </div>
+          {duel.me > duel.bot && (
+            <button
+              type="button"
+              onClick={() => void shareCard(boast(duel.me, duel.bot, played, newest.state))}
+              className="mt-1 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4"
+            >
+              <Share2 aria-hidden="true" className="size-4" /> You are ahead. Tell someone
+            </button>
+          )}
           <ol aria-label="Over by over" className="mt-2 flex flex-wrap gap-1.5">
             {duel.overs.slice(-10).map(({ innings, over, me, bot: its }) => (
               <li
@@ -80,6 +97,22 @@ export function Versus({
       )}
     </div>
   );
+}
+
+function boast(me: number, its: number, overs: number, state: MatchState): Card {
+  const innings = currentInnings(state);
+  const batting = teamById(innings.battingTeamId);
+  return {
+    word: `${me}–${its}`,
+    title: 'I am beating the Bot',
+    line: `${overs} ${overs === 1 ? 'over' : 'overs'} predicted this match. Think you can do better?`,
+    score: `${innings.runs}/${innings.wickets}`,
+    notes: [
+      `${batting.name}, ${formatOvers(innings.legalBalls)} overs`,
+      `v ${teamById(innings.bowlingTeamId).name}`,
+    ],
+    colour: batting.color,
+  };
 }
 
 function says(pick: BotPick | null, mine: Bucket | null): string {

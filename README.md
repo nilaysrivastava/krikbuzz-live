@@ -66,6 +66,7 @@ Beyond the brief:
 | Living stadium    | Fans react with a tap and everyone sees it. Crowd sound is made in the browser, and big moments set off flashes in the stands |
 | Radio             | Reads the commentary aloud in English or Hindi. The feed can be read in Hindi too                                             |
 | Beat the Bot      | A bot predicts every over from the same balls. Your points against its, and your streak                                       |
+| Share card        | Turns any ball, or your lead over the Bot, into a picture to send                                                             |
 | Behind the scenes | Both servers, each ball's journey and delay, and the lines our checks stopped the AI from saying. Open `/#behind`             |
 
 ### How the AI features behave

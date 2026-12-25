@@ -293,7 +293,7 @@ export class GroundScene {
 }
 
 /** Where a shot has got to. Sixes and catches go up and come down; fours skip along the ground. */
-function positionOf(ball: Ball, done: number): Point {
+export function positionOf(ball: Ball, done: number): Point {
   if (!ball.shot) return [0, 0, 0];
   const angle = (ball.shot.angle * Math.PI) / 180;
   const distance = ball.shot.distance * done;

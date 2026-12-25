@@ -25,6 +25,8 @@ export async function secondOpinion(ai: Ai, text: string): Promise<'ok' | 'abuse
     schema: reply,
     maxTokens: 40,
     timeoutMs: 8_000,
+    // Some messages are too vile for the provider to read. They must not be the ones we let through.
+    ifRefused: { abuse: true },
   });
   if (!verdict) return null;
   return verdict.abuse ? 'abuse' : 'ok';

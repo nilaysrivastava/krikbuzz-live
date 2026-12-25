@@ -39,7 +39,17 @@ export function buildApp(
 }
 
 export const aiWith = (model: Model | null, sql: Sql, config: Config) =>
-  new Ai({ model, sql, log: createLogger(config), dailyBudgetUsd: config.AI_DAILY_BUDGET_USD });
+  new Ai({
+    model,
+    sql,
+    log: createLogger(config),
+    redis: null,
+    limits: {
+      dailyBudgetUsd: config.AI_DAILY_BUDGET_USD,
+      callsPerDay: config.AI_CALLS_PER_DAY,
+      callsPerMinute: config.AI_CALLS_PER_MINUTE,
+    },
+  });
 
 /** Stands in for the language model. Each test says what it replies, which can be nonsense. */
 export class FakeModel implements Model {
@@ -109,6 +119,8 @@ export async function createHarness(
     ADMIN_PASSWORD: ADMIN.password,
     FAN_EMAIL: FAN.email,
     FAN_PASSWORD: FAN.password,
+    // Tests ask far more often than fans do.
+    AI_CALLS_PER_MINUTE: '1000',
     ...settings,
   });
   const sql = connect(config.DATABASE_URL);

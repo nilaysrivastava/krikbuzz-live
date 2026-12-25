@@ -57,7 +57,7 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 ### What "not yet connected" means
 
-Every AI feature has two layers: a version written by code that always works, and a language model that improves on it. The first layer is live. The second is built and tested with a stand-in model, and waits for access to a real one. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
+Every AI feature has two layers: a version written by code that always works, and a language model that improves on it. The first layer is live. The second is built and tested with a stand-in model, and waits for a key to a real one, Google's Gemini. To connect your own, set `GEMINI_API_KEY`. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
 
 ## API so far
 
@@ -157,5 +157,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 24 Dec       | Wrote offline support and push alerts                                                  |
 | 24 Dec       | Wrote Ask the match, voice, commentary, innings highlights and the checks on the model |
 | 24 Dec       | Reviewed the app's security by attacking a local copy, and fixed what it found         |
+| 25 Dec       | Tightened the server's AWS rights, and wrote the connection to Gemini and its limits   |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

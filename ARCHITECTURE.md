@@ -122,15 +122,23 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 - A ball goes out with a line written by code. The model's line follows as its own message.
 - A chat message waits one second at most. If the verdict comes later and says abuse, the message is taken down.
 - The rules' "no" is final. The model can block more messages, never allow more.
-- After four failures in a row, the model is left alone for 30 seconds.
+- After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
+- If the provider refuses to read a chat message because of what it says, that counts as abuse. A refusal is not a failure, so nobody can switch the model off by sending vile messages.
+
+### One file knows which model we use
+
+`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
+
+Fans' words are sent as data, apart from our instructions. No name, email or id goes with them, because on the free tier Google may read what we send and learn from it. The page tells fans that Google's AI may see what they write.
 
 ### Spending has a ceiling
 
 A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
 
 - Commentary is requested only while someone is watching or using the API.
-- If the model is slower than the match, waiting balls are written together in one call.
-- A daily budget is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
+- The free tier allows only so many calls a minute and a day. So calls for commentary are spaced out, and the balls bowled meanwhile are written together. That leaves room for questions and chat.
+- A daily budget of money and calls is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
+- A limit on calls per minute is shared through Redis. A feature that finds no room does not wait. It uses its version written in code.
 - If a call times out, we record the most it could have cost.
 
 ### Counting fans without storing anything
@@ -233,7 +241,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.
-- **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. 22 planted bugs each made a test fail.
+- **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. The connection to Google is tested over real HTTP against a stand-in server that answers the way its documentation says. 41 planted bugs each made a test fail.
 - **Attacks:** a copy of the server in production mode was attacked with floods, faked addresses, nonsense in every field, every route with every kind of login, and connections that never read. What that found is now covered by tests, and 16 planted bugs each made one fail.
 - **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. The database is then restarted in the middle of a match, and neither copy may go down. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.

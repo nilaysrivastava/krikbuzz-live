@@ -36,7 +36,9 @@ export function Ask() {
     <div className="grid h-[max(330px,calc(100svh-326px))] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 lg:h-auto lg:grid-rows-none">
       <div>
         <h2 className="text-lg font-extrabold">Ask the match</h2>
-        <p className="text-mute">Every answer comes from the scorecard.</p>
+        <p className="text-mute">
+          Every answer comes from the scorecard. Google’s AI may help read your question.
+        </p>
       </div>
       <div
         ref={list}

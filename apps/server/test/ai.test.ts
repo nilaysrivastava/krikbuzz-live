@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import type { Ai, Feature, Job } from '../src/ai/ai.ts';
+import { ModelError } from '../src/ai/model.ts';
 import { aiWith, createHarness, FakeModel, type Harness } from './harness.ts';
 
 let h: Harness;
@@ -102,7 +103,7 @@ test('as the budget runs out, commentary stops first and moderation last', async
     await h.sql`delete from ai_usage`;
     // Spent by another server, on another feature: the limit is shared.
     await h.sql`insert into ai_usage (day, feature, calls, cost_microusd)
-      values ((now() at time zone 'utc')::date, 'moderation', 1, ${spent})`;
+      values ((now() at time zone 'America/Los_Angeles')::date, 'moderation', 1, ${spent})`;
     const features: Feature[] = ['commentary', 'summary', 'ask', 'moderation'];
     const replies = [];
     for (const feature of features) {
@@ -123,6 +124,57 @@ test('as the budget runs out, commentary stops first and moderation last', async
 
 test('yesterday’s spending does not count today', async () => {
   await h.sql`insert into ai_usage (day, feature, calls, cost_microusd)
-    values ((now() at time zone 'utc')::date - 1, 'ask', 1, 5000)`;
+    values ((now() at time zone 'America/Los_Angeles')::date - 1, 'ask', 1, 5000)`;
   expect(await ai.run(job())).toEqual({ word: 'hello' });
+});
+
+test('calls run out like money does, commentary first', async () => {
+  const calls = (made: number) => h.sql`
+    insert into ai_usage (day, feature, calls)
+    values ((now() at time zone 'America/Los_Angeles')::date, 'moderation', ${made})
+    on conflict (day, feature) do update set calls = excluded.calls`;
+  const few = aiWith(model, h.sql, { ...h.config, AI_CALLS_PER_DAY: 100 });
+  await calls(59);
+  expect(await few.run(job('commentary'))).not.toBeNull();
+  await calls(60);
+  expect(await few.run(job('commentary'))).toBeNull();
+  expect(await few.run(job('ask'))).not.toBeNull();
+  await calls(100);
+  expect(await few.run(job('moderation'))).toBeNull();
+});
+
+test('never asks more often than it may in a minute, and does not wait for a place', async () => {
+  const slow = aiWith(model, h.sql, { ...h.config, AI_CALLS_PER_MINUTE: 2 });
+  const replies = [await slow.run(job()), await slow.run(job()), await slow.run(job())];
+  expect(replies).toEqual([{ word: 'hello' }, { word: 'hello' }, null]);
+  expect(model.requests).toHaveLength(2);
+
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_001 });
+  expect(await slow.run(job())).toEqual({ word: 'hello' });
+});
+
+test('when told to slow down, it stops for as long as it was asked to, and pays nothing', async () => {
+  model.reply = () => {
+    throw new ModelError('busy', 'Too many requests', { retryAfterMs: 90_000 });
+  };
+  expect(await ai.run(job())).toBeNull();
+  expect(ai.ready).toBe(false);
+  expect(await usage()).toMatchObject({ calls: 1, failures: 1, costMicrousd: 0 });
+
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 89_000 });
+  expect(ai.ready).toBe(false);
+  vi.setSystemTime(Date.now() + 2_000);
+  expect(ai.ready).toBe(true);
+});
+
+test('a refusal gives the answer the feature chose, and never switches the model off', async () => {
+  model.reply = () => {
+    throw new ModelError('refused', 'Will not read that', { inputTokens: 30 });
+  };
+  for (let i = 0; i < 6; i++) {
+    expect(await ai.run({ ...job(), ifRefused: { word: 'rude' } })).toEqual({ word: 'rude' });
+  }
+  expect(await ai.run(job())).toBeNull();
+  expect(ai.ready).toBe(true);
+  expect(await usage()).toMatchObject({ inputTokens: 210, outputTokens: 0 });
 });

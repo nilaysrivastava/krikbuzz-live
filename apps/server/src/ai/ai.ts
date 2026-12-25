@@ -1,21 +1,28 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyBaseLogger } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Sql } from '../db/client.ts';
-import type { Model } from './model.ts';
+import { SlidingWindow } from '../limits.ts';
+import { type Model, ModelError } from './model.ts';
 
 export type Feature = 'commentary' | 'ask' | 'moderation' | 'summary';
 
 /**
- * How much of the day's money must be left for each feature to keep going. Commentary uses the most
- * and matters the least, because every ball already has a line. So it stops first, and there is
- * always something left for questions and for keeping the chat clean.
+ * How much of the day's money and calls may be gone before each feature stops. Commentary uses the
+ * most and matters the least, because every ball already has a line. So it stops first, and there
+ * is always something left for questions and for keeping the chat clean.
  */
 const STOPS_AT: Record<Feature, number> = { commentary: 0.6, summary: 0.8, ask: 1, moderation: 1 };
 
 /** After this many failures in a row, stop calling for a while instead of making fans wait. */
 const TOO_MANY_FAILURES = 4;
 const REST_MS = 30_000;
+/** However long the provider asks us to wait, look again after this. */
+const LONGEST_REST_MS = 10 * 60_000;
+
+/** The day starts when Google's daily allowance does, so that our count matches theirs. */
+const DAY_STARTS_IN = 'America/Los_Angeles';
 
 export interface Job<T> {
   feature: Feature;
@@ -24,6 +31,14 @@ export interface Job<T> {
   schema: z.ZodType<T>;
   maxTokens: number;
   timeoutMs: number;
+  /** The answer to assume if the provider will not even handle the text. Otherwise null. */
+  ifRefused?: T;
+}
+
+export interface AiLimits {
+  dailyBudgetUsd: number;
+  callsPerDay: number;
+  callsPerMinute: number;
 }
 
 /**
@@ -37,7 +52,8 @@ export class Ai {
   private readonly model: Model | null;
   private readonly sql: Sql;
   private readonly log: FastifyBaseLogger;
-  private readonly dailyBudgetUsd: number;
+  private readonly limits: AiLimits;
+  private readonly lastMinute: SlidingWindow;
   private failures = 0;
   private restUntil = 0;
 
@@ -45,12 +61,20 @@ export class Ai {
     model: Model | null;
     sql: Sql;
     log: FastifyBaseLogger;
-    dailyBudgetUsd: number;
+    redis: Redis | null;
+    limits: AiLimits;
   }) {
     this.model = options.model;
     this.sql = options.sql;
     this.log = options.log;
-    this.dailyBudgetUsd = options.dailyBudgetUsd;
+    this.limits = options.limits;
+    this.lastMinute = new SlidingWindow({
+      redis: options.redis,
+      log: options.log,
+      name: 'model',
+      max: options.limits.callsPerMinute,
+      windowMs: 60_000,
+    });
   }
 
   get ready(): boolean {
@@ -68,6 +92,8 @@ export class Ai {
     let result: T | null = null;
     try {
       if (!(await this.canAfford(feature))) return null;
+      // Shared by all servers. Nobody waits for a free place: the caller has another way.
+      if ((await this.lastMinute.take('all')) > 0) return null;
       const signal = AbortSignal.timeout(timeoutMs);
       const reply = await Promise.race([
         model.generate({
@@ -88,11 +114,16 @@ export class Ai {
       else problem = new Error('The reply had the wrong shape');
     } catch (err) {
       problem = err;
-      this.failures += 1;
-      if (this.failures >= TOO_MANY_FAILURES) {
-        this.failures = 0;
-        this.restUntil = Date.now() + REST_MS;
-        this.log.error({ feature, restMs: REST_MS }, 'The model keeps failing, giving it a rest');
+      // An answer from the provider tells us what it cost, which is usually nothing.
+      if (err instanceof ModelError) used = err;
+      if (err instanceof ModelError && err.reason === 'refused') {
+        // The model is fine. Counting this would let one person switch it off for everybody.
+        result = job.ifRefused ?? null;
+      } else if (err instanceof ModelError && err.reason === 'busy') {
+        this.rest(feature, Math.min(Math.max(err.retryAfterMs, REST_MS), LONGEST_REST_MS));
+      } else {
+        this.failures += 1;
+        if (this.failures >= TOO_MANY_FAILURES) this.rest(feature, REST_MS);
       }
     }
     const ms = Date.now() - started;
@@ -102,17 +133,27 @@ export class Ai {
     return result;
   }
 
+  private rest(feature: Feature, restMs: number): void {
+    this.failures = 0;
+    this.restUntil = Date.now() + restMs;
+    this.log.error({ feature, restMs }, 'Leaving the model alone for a while');
+  }
+
   /**
-   * Checked before each call. Calls already on their way are not counted yet, so the limit can be
-   * passed by the cost of a few of them, which is a fraction of a cent.
+   * Checked before each call. Calls already on their way are not counted yet, so a limit can be
+   * passed by a few of them, which cost a fraction of a cent.
    */
   private async canAfford(feature: Feature): Promise<boolean> {
-    const [today] = await this.sql<{ spent: number }[]>`
-      select coalesce(sum(cost_microusd), 0)::bigint as spent
-      from ai_usage where day = (now() at time zone 'utc')::date`;
-    const spentUsd = (today?.spent ?? 0) / 1_000_000;
-    if (spentUsd < this.dailyBudgetUsd * STOPS_AT[feature]) return true;
-    this.log.debug({ feature, spentUsd }, 'Today’s budget for this is used up');
+    const [today] = await this.sql<{ spent: number; calls: number }[]>`
+      select coalesce(sum(cost_microusd), 0)::bigint as spent, coalesce(sum(calls), 0)::int as calls
+      from ai_usage where day = (now() at time zone ${DAY_STARTS_IN}::text)::date`;
+    const { spent, calls } = today ?? { spent: 0, calls: 0 };
+    const usedUp = Math.max(
+      spent / 1_000_000 / this.limits.dailyBudgetUsd,
+      calls / this.limits.callsPerDay,
+    );
+    if (usedUp < STOPS_AT[feature]) return true;
+    this.log.debug({ feature, usedUp }, 'Today’s share for this is used up');
     return false;
   }
 
@@ -129,7 +170,7 @@ export class Ai {
       insert into ai_usage as u
         (day, feature, calls, failures, input_tokens, output_tokens, cost_microusd)
       values
-        ((now() at time zone 'utc')::date, ${feature}, 1, ${failed ? 1 : 0}, ${input},
+        ((now() at time zone ${DAY_STARTS_IN}::text)::date, ${feature}, 1, ${failed ? 1 : 0}, ${input},
          ${outputTokens}, ${cost})
       on conflict (day, feature) do update set
         calls = u.calls + 1,

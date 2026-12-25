@@ -1,4 +1,5 @@
 import { Ai } from './ai/ai.ts';
+import { gemini } from './ai/gemini.ts';
 import { sendAlerts } from './alerts/live.ts';
 import { createPush } from './alerts/push.ts';
 import { buildApp } from './app.ts';
@@ -10,7 +11,7 @@ import { keepTidy } from './db/housekeeping.ts';
 import { migrate } from './db/migrate.ts';
 import { seed } from './db/seed.ts';
 import { DownloadLimit } from './limits.ts';
-import { LocalBus, RedisBus } from './live/bus.ts';
+import { connectRedis, LocalBus, RedisBus } from './live/bus.ts';
 import { Crowd } from './live/crowd.ts';
 import { Hub } from './live/hub.ts';
 import { acceptLiveConnections } from './live/upgrade.ts';
@@ -27,11 +28,25 @@ const sql = connect(config.DATABASE_URL);
 const matchSql = connect(config.DATABASE_URL, { max: 4 });
 const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, log) : new LocalBus();
 const push = createPush(config.SIM_SECRET, log);
-// No provider is connected yet, so every feature uses its version that needs no model.
-const ai = new Ai({ model: null, sql, log, dailyBudgetUsd: config.AI_DAILY_BUDGET_USD });
+const redis = config.REDIS_URL ? connectRedis(config.REDIS_URL, log, 'model') : null;
+const model = config.GEMINI_API_KEY ? gemini(config.GEMINI_API_KEY) : null;
+const ai = new Ai({
+  model,
+  sql,
+  log,
+  redis,
+  limits: {
+    dailyBudgetUsd: config.AI_DAILY_BUDGET_USD,
+    callsPerDay: config.AI_CALLS_PER_DAY,
+    callsPerMinute: config.AI_CALLS_PER_MINUTE,
+  },
+});
+log.info({ model: model?.name ?? 'none' }, 'Language model');
 const crowd = new Crowd(bus);
 const downloads = new DownloadLimit();
-const commentary = new CommentaryWriter({ ai, sql: matchSql, bus, crowd, log });
+// Commentary may use just over half of the calls, so questions and chat always get theirs.
+const gapMs = 60_000 / (config.AI_CALLS_PER_MINUTE * 0.6);
+const commentary = new CommentaryWriter({ ai, sql: matchSql, bus, crowd, log, gapMs });
 const app = await buildApp({ config, sql, bus, log, push, ai, crowd, downloads });
 
 const applied = await migrate(sql);
@@ -78,6 +93,7 @@ async function shutDown(signal: string): Promise<void> {
   hub.close();
   await app.close();
   await bus.close();
+  redis?.disconnect();
   await Promise.all([sql.end({ timeout: 5 }), matchSql.end({ timeout: 5 })]);
 }
 process.once('SIGTERM', () => void shutDown('SIGTERM'));

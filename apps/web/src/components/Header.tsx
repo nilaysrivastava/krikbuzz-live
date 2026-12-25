@@ -38,7 +38,7 @@ export function Header() {
         />
         {STATUS[status]}
         {status === 'live' && watching !== null && (
-          <span className="flex items-center gap-1 text-mute tabular-nums">
+          <span className="flex items-center gap-1 text-mute tabular-nums max-[359px]:hidden">
             <Eye aria-hidden="true" className="size-3.5" />
             {watching.toLocaleString()}
             <span className="sr-only">watching</span>

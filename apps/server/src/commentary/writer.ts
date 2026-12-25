@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { playerById } from '@krikbuzz/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
@@ -55,15 +56,26 @@ export class CommentaryWriter {
   private readonly bus: Bus;
   private readonly crowd: Crowd;
   private readonly log: FastifyBaseLogger;
+  private readonly gapMs: number;
+  private lastCall = 0;
   private waiting: BallRow[] = [];
   private working: Promise<void> | null = null;
 
-  constructor(options: { ai: Ai; sql: Sql; bus: Bus; crowd: Crowd; log: FastifyBaseLogger }) {
+  constructor(options: {
+    ai: Ai;
+    sql: Sql;
+    bus: Bus;
+    crowd: Crowd;
+    log: FastifyBaseLogger;
+    /** Time between calls. The balls bowled meanwhile are written together, in fewer calls. */
+    gapMs: number;
+  }) {
     this.ai = options.ai;
     this.sql = options.sql;
     this.bus = options.bus;
     this.crowd = options.crowd;
     this.log = options.log;
+    this.gapMs = options.gapMs;
   }
 
   add(ball: BallRow): void {
@@ -82,6 +94,9 @@ export class CommentaryWriter {
 
   private async work(): Promise<void> {
     while (this.waiting.length > 0) {
+      const tooSoon = this.lastCall + this.gapMs - Date.now();
+      if (tooSoon > 0) await wait(tooSoon, null, { ref: false });
+      this.lastCall = Date.now();
       const balls = this.waiting.splice(0, AT_ONCE);
       await this.write(balls).catch((err) => this.log.error({ err }, 'Commentary failed'));
     }

@@ -13,8 +13,18 @@ const schema = z.object({
   SIM_SECRET: z.string().min(32),
   /** The brief asks for a ball at least every 3 seconds, so this may never be set higher. */
   BALL_INTERVAL_MS: z.coerce.number().int().min(10).max(3000).default(2500),
+  /** Without it, every AI feature uses its version written in code. Compose passes it as ''. */
+  GEMINI_API_KEY: z
+    .string()
+    .trim()
+    .regex(/^[\w.-]*$/, 'does not look like a key')
+    .transform((key) => key || undefined)
+    .optional(),
   /** The most to spend on the language model in a day, in US dollars. */
-  AI_DAILY_BUDGET_USD: z.coerce.number().min(0).max(50).default(1),
+  AI_DAILY_BUDGET_USD: z.coerce.number().positive().max(50).default(1),
+  /** The free tier's limits differ per account. Google shows yours in AI Studio. */
+  AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(500),
+  AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(10),
   /** The built web app. If it is missing, the server runs as an API only. */
   WEB_FOLDER: z.string().default(fileURLToPath(new URL('../../web/dist', import.meta.url))),
   /** How many reverse proxies sit in front of the app. Wrong values let clients fake their IP. */

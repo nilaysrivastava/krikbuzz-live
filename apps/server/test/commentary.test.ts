@@ -5,7 +5,7 @@ import {
   simulateDelivery,
   TEAMS,
 } from '@krikbuzz/engine';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { problemWith } from '../src/commentary/check.ts';
 import { fill, gapsFor, kindOf, LINES, lineFor } from '../src/commentary/lines.ts';
 import { CommentaryWriter } from '../src/commentary/writer.ts';
@@ -139,6 +139,7 @@ describe('writing for a live match', () => {
       bus: server.bus,
       crowd,
       log,
+      gapMs: 0,
     });
     h.model.requests.length = 0;
     return () => server.stop();
@@ -238,6 +239,27 @@ describe('writing for a live match', () => {
     // The first went out alone. Of the other eleven, the newest eight were still worth writing.
     const by = await Promise.all(rows.map(async ({ seq }) => (await fetched(seq)).commentaryBy));
     expect(by.map((who) => (who === 'ai' ? 1 : 0))).toEqual([1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  test('leaves a gap between calls, and writes the balls bowled meanwhile together', async () => {
+    h.model.reply = echo;
+    crowd.report('demo', 1);
+    const paced = new CommentaryWriter({
+      ai: aiWith(h.model, h.sql, h.config),
+      sql: h.sql,
+      bus: server.bus,
+      crowd,
+      log: createLogger(h.config),
+      gapMs: 400,
+    });
+    const started = Date.now();
+    paced.add(await plainBall());
+    await vi.waitFor(() => expect(h.model.requests).toHaveLength(1));
+    for (let i = 0; i < 3; i++) paced.add(await plainBall());
+    await paced.idle();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(395);
+    const sizes = h.model.requests.map(({ input }) => JSON.parse(input).length);
+    expect(sizes).toEqual([1, 3]);
   });
 
   test('tells the model about the ball and nothing else', async () => {

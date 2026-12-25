@@ -27,3 +27,28 @@ export interface ModelReply {
   inputTokens: number;
   outputTokens: number;
 }
+
+/**
+ * The provider answered, but did not do the work.
+ * - `busy`: we asked too often. It works again after a while.
+ * - `refused`: it will not handle this text, because of what the text says.
+ * - `failed`: anything else, such as a wrong key or a fault at their end.
+ */
+export class ModelError extends Error {
+  readonly reason: 'busy' | 'refused' | 'failed';
+  readonly retryAfterMs: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+
+  constructor(
+    reason: ModelError['reason'],
+    message: string,
+    more: { retryAfterMs?: number; inputTokens?: number; outputTokens?: number } = {},
+  ) {
+    super(message);
+    this.reason = reason;
+    this.retryAfterMs = more.retryAfterMs ?? 0;
+    this.inputTokens = more.inputTokens ?? 0;
+    this.outputTokens = more.outputTokens ?? 0;
+  }
+}

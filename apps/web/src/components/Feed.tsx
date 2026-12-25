@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useLive } from '@/lib/live';
+import { useReel } from '@/lib/reel';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Skeleton } from '@/ui/states';
@@ -12,6 +13,7 @@ const STEP = 30;
 export function Feed() {
   const view = useLive((live) => live.view);
   const [count, setCount] = useState(STEP);
+  const play = useReel((reel) => reel.play);
   if (!view) {
     return (
       <div className="grid gap-3">
@@ -38,14 +40,17 @@ export function Feed() {
                 className="grid grid-cols-[42px_40px_1fr] items-start gap-2.5 border-b border-line py-3"
               >
                 <span className="text-mute tabular-nums">{ball.label}</span>
-                <b
+                <button
+                  type="button"
+                  aria-label={`Replay ball ${ball.label}, ${ball.symbol === '.' ? 'no run' : ball.symbol}`}
+                  onClick={() => play([ball])}
                   className={cn(
-                    'numerals rounded-md py-1 text-center text-[21px]',
+                    'numerals min-h-8 rounded-md text-center text-[21px] transition hover:scale-110',
                     KIND_COLOURS[kind],
                   )}
                 >
                   {symbolOf(ball)}
-                </b>
+                </button>
                 <Commentary ball={ball} className={cn(loud && 'font-bold')} />
               </motion.li>
             );

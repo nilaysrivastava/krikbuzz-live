@@ -33,7 +33,7 @@ export function Ask() {
   };
 
   return (
-    <div className="grid h-[max(330px,calc(100svh-326px))] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 lg:h-auto lg:grid-rows-none">
+    <div className="grid grid-cols-1 h-[max(330px,calc(100svh-326px))] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 lg:h-auto lg:grid-rows-none">
       <div>
         <h2 className="text-lg font-extrabold">Ask the match</h2>
         <p className="text-mute">
@@ -61,7 +61,7 @@ export function Ask() {
           ))
         )}
       </div>
-      <form onSubmit={submit} className="grid gap-2">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-2">
         {(voice.listening || voice.problem || offline) && (
           <p
             role="status"

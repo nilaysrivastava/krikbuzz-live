@@ -63,6 +63,11 @@ button:disabled {
     transform: scale(1.08);
   }
 }
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
 /* biome-ignore-start lint/complexity/noImportantStyles: a fan's own setting beats every animation */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -45,7 +45,7 @@ export function Header() {
           </span>
         )}
       </p>
-      <div className="ml-auto">
+      <div className="ml-auto min-w-0">
         {user ? (
           <Account name={user.name} admin={user.role === 'admin'} />
         ) : (
@@ -77,7 +77,10 @@ function Account({ name, admin }: { name: string; admin: boolean }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button look="outline" className="max-w-40 bg-deep/80">
+        <Button
+          look="outline"
+          className="max-w-40 bg-deep/80 max-[359px]:max-w-25 max-[359px]:px-2.5"
+        >
           <span className="truncate">{name}</span>
         </Button>
       </DropdownMenu.Trigger>

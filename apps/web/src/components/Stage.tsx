@@ -1,8 +1,12 @@
 import { currentInnings, formatOvers, resultText, runRate, teamById } from '@krikbuzz/engine';
 import NumberFlow from '@number-flow/react';
+import { Play } from 'lucide-react';
+import { useMemo } from 'react';
 import { Ground } from '@/ground/Ground';
 import { useLive } from '@/lib/live';
 import type { MatchView } from '@/lib/match';
+import { useReel } from '@/lib/reel';
+import { keyMoments } from '@/lib/story';
 import { cn } from '@/lib/utils';
 import { Moment } from './Moment';
 
@@ -73,10 +77,37 @@ function Score({ view, compact }: { view: MatchView; compact: boolean }) {
           an over
         </span>
       </p>
-      <p className="col-span-2 mt-2 justify-self-start rounded-lg bg-team px-3 py-1 font-bold text-on-light transition-colors duration-500">
-        {situation(view)}
-      </p>
+      <div className="col-span-2 mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="rounded-lg bg-team px-3 py-1 font-bold whitespace-nowrap text-on-light transition-colors duration-500">
+          {situation(view)}
+        </p>
+        <CatchUp balls={view.balls} className={cn(compact && 'max-lg:hidden')} />
+      </div>
     </div>
+  );
+}
+
+/** Fewer moments than this are quicker to read than to watch. */
+const WORTH_WATCHING = 3;
+
+function CatchUp({ balls, className }: { balls: MatchView['balls']; className: string }) {
+  const play = useReel((reel) => reel.play);
+  const moments = useMemo(() => keyMoments(balls), [balls]);
+  if (moments.length < WORTH_WATCHING) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => play(moments)}
+      className={cn(
+        'flex min-h-11 items-center gap-2 rounded-full bg-deep/80 px-4 font-bold whitespace-nowrap ring-2 ring-line transition hover:ring-mute active:scale-[.97]',
+        className,
+      )}
+    >
+      <Play aria-hidden="true" className="size-4 fill-current" />
+      <span>
+        Catch <span className="max-sm:sr-only">me </span>up
+      </span>
+    </button>
   );
 }
 

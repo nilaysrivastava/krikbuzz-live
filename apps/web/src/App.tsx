@@ -14,9 +14,11 @@ import { LoginDialog } from './components/LoginDialog';
 import { OfflineNotice } from './components/OfflineNotice';
 import { OverStrip } from './components/OverStrip';
 import { Predict } from './components/Predict';
+import { Reel } from './components/Reel';
 import { Scorecard } from './components/Scorecard';
 import { Season } from './components/Season';
 import { Stage } from './components/Stage';
+import { Story } from './components/Story';
 import { Summary } from './components/Summary';
 import { WinChance } from './components/WinChance';
 import { useLive } from './lib/live';
@@ -29,15 +31,25 @@ const TABS = [
   { id: 'predict', label: 'Predict', Icon: Target },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'ask', label: 'Ask', Icon: CircleQuestionMark },
-  { id: 'card', label: 'Card', Icon: ClipboardList },
+  { id: 'card', label: 'Match', Icon: ClipboardList },
 ] as const;
-type Tab = (typeof TABS)[number]['id'];
+/** The last tab has three pages of its own. */
+const MATCH_PAGES = [
+  { id: 'card', label: 'Scorecard' },
+  { id: 'story', label: 'Story' },
+  { id: 'season', label: 'Season' },
+] as const;
+type Tab = (typeof TABS)[number]['id'] | (typeof MATCH_PAGES)[number]['id'];
+const PAGES: readonly { id: Tab }[] = [...TABS, ...MATCH_PAGES];
 
 /** Phones show one tab at a time. Large screens show everything at once. */
 export function App() {
   const { load, error, view } = useLive();
   const restore = useSession((session) => session.restore);
   const [tab, setTab] = useTab();
+  const onMatch = MATCH_PAGES.some(({ id }) => id === tab);
+  /** Which of the five buttons at the bottom is lit. */
+  const lit = onMatch ? 'card' : tab;
   useEffect(() => {
     void load();
     void restore();
@@ -74,10 +86,31 @@ export function App() {
               <Panel on={['live']} tab={tab} label="Last innings" className="empty:hidden">
                 <Summary />
               </Panel>
+              {onMatch && (
+                <nav aria-label="Match pages" className="flex gap-1 px-4 pt-4 lg:hidden">
+                  {MATCH_PAGES.map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-current={tab === id ? 'page' : undefined}
+                      onClick={() => setTab(id)}
+                      className={cn(
+                        'min-h-11 flex-1 rounded-xl font-semibold transition-colors',
+                        tab === id ? 'bg-lamp text-on-light' : 'bg-panel text-mute',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+              )}
               <Panel on={['card']} tab={tab} label="Scorecard">
                 <Scorecard />
               </Panel>
-              <Panel on={['card']} tab={tab} label="Season">
+              <Panel on={['story']} tab={tab} label="Match story">
+                <Story />
+              </Panel>
+              <Panel on={['season']} tab={tab} label="Season">
                 <Season />
               </Panel>
             </div>
@@ -119,18 +152,18 @@ export function App() {
         <div className="relative grid grid-cols-5">
           <span
             aria-hidden="true"
-            style={{ translate: `${TABS.findIndex(({ id }) => id === tab) * 100}%` }}
+            style={{ translate: `${TABS.findIndex(({ id }) => id === lit) * 100}%` }}
             className="absolute inset-y-0 left-0 w-1/5 rounded-xl bg-team transition-[translate] duration-300 ease-out"
           />
           {TABS.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
-              aria-current={tab === id ? 'page' : undefined}
+              aria-current={lit === id ? 'page' : undefined}
               onClick={() => setTab(id)}
               className={cn(
                 'relative grid min-h-[54px] place-items-center content-center gap-0.5 rounded-xl text-[13px] text-mute transition-colors',
-                tab === id && 'font-bold text-on-light',
+                lit === id && 'font-bold text-on-light',
               )}
             >
               <Icon aria-hidden="true" className="size-6" strokeWidth={1.8} />
@@ -140,6 +173,7 @@ export function App() {
         </div>
       </nav>
       <LoginDialog />
+      <Reel />
       <Announcer />
       <Toaster theme="dark" position="top-center" richColors style={{ fontFamily: 'inherit' }} />
     </MotionConfig>
@@ -171,7 +205,7 @@ function Panel({
 
 /** The open tab lives in the address, so the back button and shared links work. */
 function useTab(): [Tab, (tab: Tab) => void] {
-  const read = () => TABS.find(({ id }) => `#${id}` === location.hash)?.id ?? 'live';
+  const read = () => PAGES.find(({ id }) => `#${id}` === location.hash)?.id ?? 'live';
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const follow = () => {

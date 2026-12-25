@@ -73,6 +73,12 @@ Doing it the other way, going live first, can deliver balls out of order. Leavin
 
 Only one copy bowls. It holds a Postgres advisory lock, which belongs to its database connection. If that copy dies, the connection closes, Postgres frees the lock, and the other copy takes over within 250 ms. There is no timeout to tune. Even if two copies bowled at once, the row lock would still keep the balls correct.
 
+### A lost packet costs half a second, not a whole one
+
+Balls are 2.5 seconds apart, which is an awkward rhythm for TCP. If a ball's packet is lost and nothing follows it, neither side notices until a timer runs out. So 0.1 seconds after each ball the server sends an empty WebSocket frame, which clients ignore. It arrives after a gap, and the phone's own TCP reports the gap at once.
+
+We measured this on a test machine with 1% of packets lost and the delay between India and Sydney, half the fans with the extra frame and half without. A lost ball arrived after about 0.52 seconds with it, and 0.63 to 0.74 without. Of 10,500 deliveries each, 3 took over 0.7 seconds with it, and 16 without.
+
 ### One slow phone cannot hurt everyone
 
 Messages wait in memory for fans who read slowly. Past 256 KB, about ten minutes of balls, the fan is disconnected, and gets everything they missed when they reconnect.
@@ -176,6 +182,10 @@ The browser runs the same engine as the server. It adds up the balls it receives
 
 A ball arrives before its shot has been drawn, so the numbers change only when the shot lands. Predictions cannot wait: the server closes an over when its first ball is bowled, so the page keeps the newest state beside the one on show and closes the buttons straight away.
 
+### The story and the replays need nothing from the server
+
+Every ball already carries its shot, its score and the win chance after it. The charts, the turning points, the shot maps and the replays are all worked out on the phone from the balls it has. They cost the server nothing, and they work offline. The sums are plain functions in `lib/story.ts`, kept apart from the drawing so that they can be tested.
+
 ### The ground is one canvas
 
 A ball's `shot` holds an angle and a distance, chosen by the simulator. The page turns those into a path through the air and draws it with a small perspective camera. One canvas costs far less than hundreds of moving elements. It holds 60 frames a second with the processor slowed to a quarter of a laptop's speed.
@@ -263,6 +273,7 @@ Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 m
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
+- **Match story:** over six matches, the overs add up to the score, every run off the bat is on somebody's shot map, and the turning points are the balls with the biggest swings.
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.
 - **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. The connection to Google is tested over real HTTP against a stand-in server that answers the way its documentation says. 41 planted bugs each made a test fail.

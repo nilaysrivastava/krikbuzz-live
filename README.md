@@ -57,10 +57,12 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 Beyond the brief:
 
-| Feature    | What it does                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| Win chance | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins  |
-| Season     | Every finished match with its scorecard and player of the match, and records for runs and wickets |
+| Feature     | What it does                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| Win chance  | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins                 |
+| Match story | How the match swung, the balls that turned it, a run race, runs per over, and a shot map for each batter         |
+| Catch me up | Plays the key moments of the match again on the ground, in under a minute. Tap any ball in the feed to replay it |
+| Season      | Every finished match with its scorecard and player of the match, and records for runs and wickets                |
 
 ### How the AI features behave
 
@@ -145,6 +147,8 @@ React 19, Vite and Tailwind 4. It also uses Motion for animation, Radix for acce
 - Respects the "reduce motion" setting.
 - Installs as an app from the browser's menu.
 
+**Try the replay:** press **Catch me up** beside the score. Then open **Match**, **Story** and slide a finger along the charts.
+
 **Try it offline:** open the page once, turn on aeroplane mode and open it again. You get the last scorecard, with the time it was saved.
 
 **Try the alerts:** sign in and press **Wicket alerts** above the ball-by-ball list. Close the page and wait for a wicket, or have the admin ask for one. Alerts stop when the match ends, because the demo never does. On an iPhone, first add the page to your Home Screen. Apple allows alerts only for installed apps.
@@ -177,5 +181,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Tightened the server's AWS rights, and wrote the connection to Gemini and its limits                |
 | 25 Dec       | Tried the real model on live balls, chat and trick questions, then tuned prompts, checks and limits |
 | 25 Dec       | Wrote the bank of commentary lines, the season page and the win chance forecast                     |
+| 25 Dec       | Wrote the match story charts and the replay player, and measured recovery from lost packets         |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

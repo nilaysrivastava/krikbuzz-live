@@ -8,6 +8,7 @@ import type { MatchView } from '@/lib/match';
 import { useReel } from '@/lib/reel';
 import { keyMoments } from '@/lib/story';
 import { cn } from '@/lib/utils';
+import { Floating } from './Cheers';
 import { Moment } from './Moment';
 
 /** The ground with the score over it. Shorter on the phone when another tab is open. */
@@ -33,6 +34,7 @@ export function Stage({ compact }: { compact: boolean }) {
       <div className={cn(compact && 'max-lg:hidden')}>
         <Moment />
       </div>
+      <Floating />
       {view ? <Score view={view} compact={compact} /> : !error && <ScoreLoading />}
     </section>
   );

@@ -6,6 +6,7 @@ import { AlertButton } from './components/AlertButton';
 import { Announcer } from './components/Announcer';
 import { Ask } from './components/Ask';
 import { Chat } from './components/Chat';
+import { CheerBar } from './components/Cheers';
 import { Crease } from './components/Crease';
 import { Feed } from './components/Feed';
 import { Header } from './components/Header';
@@ -67,6 +68,14 @@ export function App() {
           </div>
         )}
         <OfflineNotice />
+        {view && (
+          <CheerBar
+            className={cn(
+              'px-4 pt-3 lg:col-span-3 lg:justify-center lg:gap-4 lg:px-8',
+              tab !== 'live' && 'max-lg:hidden',
+            )}
+          />
+        )}
         {/* With nothing to show, the message above stands alone. */}
         {(view || !error) && (
           <>

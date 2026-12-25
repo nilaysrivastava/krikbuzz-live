@@ -135,6 +135,22 @@ export function drawStadium(
   for (const [x, y] of FIELDERS) drawPlayer(c, camera, x, y, colours.fielding);
 }
 
+/** Seats spread over the stands we can see, for camera flashes when the crowd gets going. */
+export function seatsIn(camera: Camera): { x: number; y: number; size: number }[] {
+  const random = seededRandom(11);
+  return Array.from({ length: 500 }, () => {
+    const row = random() * 9.2;
+    const angle = (random() - 0.5) * Math.PI * 1.35;
+    const radius = 80 + row * 5.2;
+    const { x, y, scale } = camera.project([
+      Math.sin(angle) * radius,
+      Math.cos(angle) * radius,
+      3 + row * 4.4,
+    ]);
+    return { x, y, size: Math.max(1.6, scale * 0.9) };
+  });
+}
+
 function drawCrowd(c: Context, camera: Camera, { batting, fielding }: Colours): void {
   const random = seededRandom(7); // The same crowd every time, so it does not jump on redraw.
   for (let i = 0; i < 2_600; i++) {

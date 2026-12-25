@@ -1,7 +1,7 @@
 import { teamById, teamOf } from '@krikbuzz/engine';
 import type { Ball } from '../lib/match.ts';
 import { Camera, type Point } from './camera.ts';
-import { type Colours, drawPlayer, drawStadium } from './stadium.ts';
+import { type Colours, drawPlayer, drawStadium, seatsIn } from './stadium.ts';
 import { RUN_UP_MS, shotTiming } from './timing.ts';
 
 const LAMP = '#fff6dc';
@@ -29,6 +29,9 @@ export class GroundScene {
   private playing: { ball: Ball; since: number } | null = null;
   private frame = 0;
   private quiet = false;
+  private seats: ReturnType<typeof seatsIn> = [];
+  /** How lively the crowd is, from 0 to 1, when that was set. It calms down by itself. */
+  private cheering = { level: 0, since: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -54,6 +57,18 @@ export class GroundScene {
     this.requestFrame();
   }
 
+  /** Sets off camera flashes in the stands. `level` is from 0 to 1. */
+  cheer(level: number): void {
+    const now = performance.now();
+    this.cheering = { level: Math.min(1, this.levelAt(now) + level), since: now };
+    this.requestFrame();
+  }
+
+  private levelAt(now: number): number {
+    const { level, since } = this.cheering;
+    return Math.max(0, level - (now - since) / 1_800);
+  }
+
   play(ball: Ball): void {
     if (this.playing) this.remember(this.playing.ball);
     this.setSides(ball);
@@ -72,6 +87,7 @@ export class GroundScene {
       canvas.height = Math.round(height * this.density);
     }
     this.camera = new Camera(width, height);
+    this.seats = seatsIn(this.camera);
     this.paintBackdrop();
   }
 
@@ -111,6 +127,8 @@ export class GroundScene {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(this.backdrop, 0, 0);
     c.setTransform(density, 0, 0, density, 0, 0);
+    const excited = this.levelAt(now);
+    if (excited > 0) this.drawFlashes(excited);
 
     shots.forEach((ball, index) => {
       const age = (index + 4) / (shots.length + 4);
@@ -123,7 +141,27 @@ export class GroundScene {
     this.drawStumps(0, bowled);
     drawPlayer(c, this.camera, -2.6, -1.4, this.colours.batting);
     drawPlayer(c, this.camera, 3.4, 20.6, this.colours.batting);
-    if (moving) this.requestFrame();
+    if (moving || excited > 0) this.requestFrame();
+  }
+
+  /** Different seats every frame, which is what makes them twinkle. */
+  private drawFlashes(level: number): void {
+    const { c, seats } = this;
+    c.fillStyle = '#fff8dc';
+    for (let i = 0; i < level * 26; i++) {
+      const seat = seats[Math.floor(Math.random() * seats.length)];
+      if (!seat) continue;
+      const size = seat.size * (0.8 + Math.random() * 1.6);
+      c.globalAlpha = 0.25;
+      c.beginPath();
+      c.arc(seat.x, seat.y, size * 2.4, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 0.95;
+      c.beginPath();
+      c.arc(seat.x, seat.y, size * 0.7, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
   }
 
   /** Draws the ball in play: down the pitch, off the bat, then a ring where it ends up. */

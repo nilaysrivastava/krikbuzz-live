@@ -7,9 +7,10 @@ import { shotTiming } from '@/ground/timing';
 import { useLive } from '@/lib/live';
 import { type Ball, swingOf } from '@/lib/match';
 import { useReel } from '@/lib/reel';
+import { soundOf } from '@/lib/sound';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
-import { describe } from './symbols';
+import { Commentary } from './Commentary';
 
 /** Time to read the line once the ball has landed. */
 const READ_MS = 2_700;
@@ -71,6 +72,7 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
     }
     scene.current.setInnings([]);
     scene.current.play(ball);
+    soundOf(ball);
     const timer = setTimeout(() => setLanded(true), shotTiming(ball).lands);
     return () => clearTimeout(timer);
   }, [ball, turn]);
@@ -230,15 +232,12 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
 
 /** What was said about the ball, and how much it mattered. */
 function Line({ ball }: { ball: Ball }) {
-  const later = useLive((live) => live.lines[ball.seq]);
   const balls = useLive((live) => live.view?.balls);
   const index = balls?.findIndex(({ seq }) => seq === ball.seq) ?? -1;
   const swing = balls && index > 0 ? swingOf(balls, index) : null;
   return (
     <>
-      <p className="mt-1.5 text-[19px] leading-snug">
-        {later ?? ball.commentary ?? describe(ball)}
-      </p>
+      <Commentary ball={ball} className="mt-1.5 text-[19px]" />
       {swing && swing.by >= 4 && (
         <p className="mt-1.5 text-mute">
           {`Win chance: ${teamById(swing.to).name} up ${swing.by} points.`}

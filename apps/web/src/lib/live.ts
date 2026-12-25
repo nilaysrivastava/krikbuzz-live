@@ -2,6 +2,7 @@ import { teamById } from '@krikbuzz/engine';
 import { create } from 'zustand';
 import type { ChatMessage } from '../../../server/src/chat/store.ts';
 import type { Standing } from '../../../server/src/predictions/store.ts';
+import type { ReactionCounts } from '../../../server/src/reactions/routes.ts';
 import type { InningsSummary } from '../../../server/src/summary/store.ts';
 import { shotTiming } from '../ground/timing.ts';
 import { api, messageOf } from './api.ts';
@@ -88,6 +89,7 @@ export type LiveEventMap = {
   summary: InningsSummary;
   'chat-removed': { messageId: string };
   result: { run: number };
+  reactions: { counts: ReactionCounts };
 };
 export function onLive<K extends keyof LiveEventMap>(
   type: K,

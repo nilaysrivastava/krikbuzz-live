@@ -1,7 +1,9 @@
 import { Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useListen } from '@/lib/listen';
 import { useLive } from '@/lib/live';
 import type { Ball } from '@/lib/match';
+import { useHindi } from '@/lib/radio';
 import { cn } from '@/lib/utils';
 import { describe } from './symbols';
 
@@ -13,12 +15,16 @@ import { describe } from './symbols';
 export function Commentary({ ball, className }: { ball: Ball; className?: string }) {
   const later = useLive((live) => live.lines[ball.seq]);
   // During a release, a page can be newer than the server and get balls with no line.
-  const text = later ?? ball.commentary ?? describe(ball);
-  const justWritten = later !== undefined || ball.commentaryBy === 'ai';
+  const language = useListen((listen) => listen.language);
+  const { hindi } = useHindi();
+  const inHindi = language === 'hi' ? hindi?.hindiLine(ball) : undefined;
+  const text = inHindi || (later ?? ball.commentary ?? describe(ball));
+  const justWritten = !inHindi && (later !== undefined || ball.commentaryBy === 'ai');
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.p
         key={text}
+        lang={inHindi ? 'hi' : undefined}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

@@ -52,12 +52,15 @@ test('goes after three different fans report it, and everyone is told', async ()
 });
 
 test('three reports at the same moment are enough', async () => {
-  for (let i = 0; i < 5; i++) {
-    const id = await say();
-    const replies = await Promise.all(others.slice(0, 3).map((fan) => report(id, fan)));
-    expect(replies.filter(({ body }) => body.removed)).toHaveLength(1);
-    expect(await isThere(id)).toBe(false);
+  // Many messages at once, so that the reports really do overlap in the database.
+  const ids = await Promise.all(Array.from({ length: 25 }, say));
+  const replies = await Promise.all(
+    ids.map((id) => Promise.all(others.slice(0, 3).map((fan) => report(id, fan)))),
+  );
+  for (const three of replies) {
+    expect(three.filter(({ body }) => body.removed)).toHaveLength(1);
   }
+  for (const id of ids) expect(await isThere(id)).toBe(false);
 });
 
 test('you can delete your own message, an admin any, and nobody else’s otherwise', async () => {

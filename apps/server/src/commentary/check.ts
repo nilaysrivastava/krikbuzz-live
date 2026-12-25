@@ -1,4 +1,4 @@
-import { ZONE_NAMES } from '@krikbuzz/engine';
+import { playerById, ZONE_NAMES } from '@krikbuzz/engine';
 import { problemWithProse } from '../ai/prose.ts';
 import type { BallRow } from '../matches/store.ts';
 import { gapsFor } from './lines.ts';
@@ -32,6 +32,18 @@ type Claim = keyof typeof CLAIMS;
 const NOT_IN_THE_DATA =
   /\b(again|another|back[ -]to[ -]back|consecutive|successive|first|last|maiden|debut|record|hat[ -]trick|milestone|drop(s|ped)|misfield\w*|overthrows?|review\w*|umpires?|injur\w*|rain|dew|target|chase|win(s|ning)?|needs?|crowd)\b/i;
 
+/** The data says where the ball went and how fast it was bowled, not which shot or delivery it was. */
+const SHOT_OR_DELIVERY =
+  /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|off stump|leg stump)\b/i;
+
+/** Only a spinner spins it, and only the others are quick. */
+const SPIN = /\b(spin(s|ner|ning)?|spun|turn|flight(s|ed)?|toss(es|ed) it up|loops?)\b/i;
+const PACE =
+  /\b(pace|heat|rockets?|thunderbolt|express|fiery|steams?|steaming|charges?|charging)\b/i;
+
+/** Each gap already has its unit, so "{runs} runs" would come out as "5 runs runs". */
+const UNIT_TWICE = /\{runs\} runs?\b|\{speed\} ?k|\{distance\} met/i;
+
 const FIELD_POSITION = new RegExp(
   `\\b(${ZONE_NAMES.join('|')}|mid[ -]?o(n|ff)|mid[ -]?wicket|slips?|gully|covers?|leg side|off side)\\b`,
   'i',
@@ -64,6 +76,12 @@ export function problemWith(line: string, ball: BallRow): string | null {
   if (prose) return prose;
   if (NOT_IN_THE_DATA.test(line)) return 'mentions something the ball does not tell us';
   if (FIELD_POSITION.test(line)) return 'names a field position by itself';
+  if (SHOT_OR_DELIVERY.test(line)) return 'names a shot or a delivery by itself';
+  const spinner = playerById(ball.bowlerId).bowlingStyle === 'spin';
+  if ((spinner ? PACE : SPIN).test(line)) return 'gives the bowler the wrong style';
+  if (UNIT_TWICE.test(line)) return 'says a unit twice';
+  if (/^\{speed\}/.test(line)) return 'starts with the speed';
+  if (ball.wicketKind && !line.includes('{out}')) return 'does not say who is out';
   const true_ = truths(ball);
   for (const [claim, words] of Object.entries(CLAIMS) as [Claim, RegExp][]) {
     if (!true_.has(claim) && words.test(line)) return `claims "${claim}", which did not happen`;

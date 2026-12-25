@@ -35,7 +35,7 @@ x-app: &app
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-1}
     AI_CALLS_PER_DAY: ${AI_CALLS_PER_DAY:-500}
-    AI_CALLS_PER_MINUTE: ${AI_CALLS_PER_MINUTE:-10}
+    AI_CALLS_PER_MINUTE: ${AI_CALLS_PER_MINUTE:-13}
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }

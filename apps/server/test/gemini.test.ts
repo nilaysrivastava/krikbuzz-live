@@ -122,7 +122,10 @@ const tooMany = (quotaId: string, retryDelay: string) => ({
       status: 'RESOURCE_EXHAUSTED',
       message: 'You exceeded your current quota',
       details: [
-        { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId }] },
+        {
+          '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+          violations: [{ quotaId, quotaValue: '15' }],
+        },
         { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay },
       ],
     },
@@ -131,7 +134,10 @@ const tooMany = (quotaId: string, retryDelay: string) => ({
 
 test('passes on how long Google wants us to wait', async () => {
   answer = tooMany('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', '37.5s');
-  expect(await errorFrom()).toMatchObject({ reason: 'busy', retryAfterMs: 37_500 });
+  const perMinute = await errorFrom();
+  expect(perMinute).toMatchObject({ reason: 'busy', retryAfterMs: 37_500 });
+  // Ends up in the log, which is where we learn what the account is allowed.
+  expect(perMinute.message).toContain('GenerateRequestsPerMinutePerProjectPerModel-FreeTier is 15');
   // The day's allowance is gone, so trying again in 20 seconds would be pointless.
   answer = tooMany('GenerateRequestsPerDayPerProjectPerModel-FreeTier', '20s');
   expect(await errorFrom()).toMatchObject({ reason: 'busy', retryAfterMs: 600_000 });

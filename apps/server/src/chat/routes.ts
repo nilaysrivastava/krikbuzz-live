@@ -11,7 +11,7 @@ import type { Bus } from '../live/bus.ts';
 import { matchFrom } from '../matches/params.ts';
 import { typedText } from '../words.ts';
 import { breaksRules } from './moderation.ts';
-import { secondOpinion } from './second-opinion.ts';
+import { secondOpinion, type Verdicts } from './second-opinion.ts';
 import { recentMessages, removeMessage, saveMessage } from './store.ts';
 
 const MAX_MESSAGES = 5;
@@ -19,8 +19,16 @@ const WINDOW_MS = 10_000;
 /** For someone with many accounts. Fifty testers at one address stay well below it. */
 const PER_ADDRESS = { max: 600, timeWindow: '1 minute' };
 
-/** How long a fan's message may wait for the model. After that the rules alone decide. */
-const PATIENCE_MS = 1_000;
+/**
+ * How long a message may wait for the model. After that it goes out, and is taken down if the
+ * verdict turns out to be abuse. The model usually answers within two seconds.
+ *
+ * Only the first messages wait that long. If all did, six sent one after another would take longer
+ * than the ten seconds of the rate limit, and so never reach it.
+ */
+const PATIENCE_MS = 2_500;
+const PATIENCE_IN_A_HURRY_MS = 1_000;
+const PATIENT_MESSAGES = 2;
 
 const body = z.object({ text: typedText('Write a message first') });
 const history = z.object({ before: z.uuid().optional() });
@@ -39,6 +47,14 @@ export function registerChatRoutes(
     max: MAX_MESSAGES,
     windowMs: WINDOW_MS,
   });
+  const patient = new SlidingWindow({
+    redis,
+    log: app.log,
+    name: 'chat-patience',
+    max: PATIENT_MESSAGES,
+    windowMs: WINDOW_MS,
+  });
+  const verdicts: Verdicts = new Map();
 
   const post = { config: { access: 'user', rateLimit: PER_ADDRESS } } as const;
   app.post('/api/matches/:id/chat', post, async (request, reply) => {
@@ -61,8 +77,9 @@ export function registerChatRoutes(
     };
     // The rules have the first word and it is final. The model can block more, never allow more.
     if (breaksRules(text)) throw block('rules');
-    const opinion = secondOpinion(ai, text);
-    const inTime = await Promise.race([opinion, wait(PATIENCE_MS, null, { ref: false })]);
+    const opinion = secondOpinion(ai, text, verdicts);
+    const patience = (await patient.take(id)) > 0 ? PATIENCE_IN_A_HURRY_MS : PATIENCE_MS;
+    const inTime = await Promise.race([opinion, wait(patience, null, { ref: false })]);
     if (inTime === 'abuse') throw block('ai');
 
     const message = await saveMessage(sql, match.id, { id, name }, text);

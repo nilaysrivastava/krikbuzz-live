@@ -285,7 +285,7 @@ describe('with a model as a second opinion', () => {
     const started = Date.now();
     const { status, body } = await post('something clever and nasty');
     expect(status).toBe(201);
-    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(Date.now() - started).toBeLessThan(3_500);
     const { id } = body.message;
     expect((await stored()).some((message) => message.id === id)).toBe(true);
 
@@ -296,6 +296,28 @@ describe('with a model as a second opinion', () => {
     expect((await stored()).some((message) => message.id === id)).toBe(false);
   });
 
+  test('waits for a verdict that takes two seconds, so abuse is never shown', async () => {
+    ai.model.reply = () => new Promise((resolve) => setTimeout(resolve, 2_000, { abuse: true }));
+    expect((await post('a slow judge still sees this one')).status).toBe(422);
+    expect(sent).toEqual([]);
+  });
+
+  test('judges the same words once, even when they arrive together', async () => {
+    ai.model.reply = () => ({ abuse: false });
+    await Promise.all([1, 2, 3].map(() => post('come on Comets')));
+    await post('come on Comets');
+    expect(ai.model.requests).toHaveLength(1);
+  });
+
+  test('does not remember a message it got no verdict for', async () => {
+    ai.model.reply = () => {
+      throw new Error('down');
+    };
+    expect((await post('nasty in a way no rule knows')).status).toBe(201);
+    ai.model.reply = () => ({ abuse: true });
+    expect((await post('nasty in a way no rule knows')).status).toBe(422);
+  });
+
   test('a broken model leaves the rules in charge', async () => {
     ai.model.reply = () => {
       throw new Error('down');
@@ -303,4 +325,12 @@ describe('with a model as a second opinion', () => {
     expect((await post('lovely evening for it')).status).toBe(201);
     expect((await post('you are an idiot')).status).toBe(422);
   });
+
+  // Last, because it leaves the model marked as failing.
+  test('six messages one after another reach the rate limit, however slow the model', async () => {
+    ai.model.reply = () => new Promise(() => {});
+    const statuses = [];
+    for (let i = 1; i <= 6; i++) statuses.push((await post(`message number ${i}`)).status);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+  }, 15_000);
 });

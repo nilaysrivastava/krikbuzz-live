@@ -153,6 +153,17 @@ test('never asks more often than it may in a minute, and does not wait for a pla
   expect(await slow.run(job())).toEqual({ word: 'hello' });
 });
 
+test('in a busy minute, commentary makes way for questions and chat', async () => {
+  const few = aiWith(model, h.sql, { ...h.config, AI_DAILY_BUDGET_USD: 1, AI_CALLS_PER_MINUTE: 5 });
+  // Commentary may have three of the five calls, and only while the others leave them free.
+  for (let i = 0; i < 2; i++) expect(await few.run(job('moderation'))).not.toBeNull();
+  expect(await few.run(job('commentary'))).not.toBeNull();
+  expect(await few.run(job('commentary'))).toBeNull();
+  expect(await few.run(job('ask'))).not.toBeNull();
+  expect(await few.run(job('moderation'))).not.toBeNull();
+  expect(await few.run(job('moderation'))).toBeNull();
+});
+
 test('when told to slow down, it stops for as long as it was asked to, and pays nothing', async () => {
   model.reply = () => {
     throw new ModelError('busy', 'Too many requests', { retryAfterMs: 90_000 });

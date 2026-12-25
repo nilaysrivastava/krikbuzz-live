@@ -28,34 +28,37 @@ export class SlidingWindow {
     this.windowMs = options.windowMs;
   }
 
-  /** Uses one action. Returns 0 if allowed, or how many milliseconds to wait. */
-  take(who: string): Promise<number> {
-    return this.ask(who, randomUUID());
+  /**
+   * Uses one action. Returns 0 if allowed, or how many milliseconds to wait. A lower `max` is for
+   * those who must leave the last places to others.
+   */
+  take(who: string, max = this.max): Promise<number> {
+    return this.ask(who, randomUUID(), max);
   }
 
   /** Gives the same answer as `take`, but uses nothing. */
   check(who: string): Promise<number> {
-    return this.ask(who, '');
+    return this.ask(who, '', this.max);
   }
 
   /** With no id for the action, it only looks. */
-  private async ask(who: string, id: string): Promise<number> {
-    if (!this.redis) return this.askMemory(who, id);
+  private async ask(who: string, id: string, max: number): Promise<number> {
+    if (!this.redis) return this.askMemory(who, id, max);
     try {
       const key = `krikbuzz:window:${this.name}:${who}`;
-      return Number(await this.redis.eval(ASK, 1, key, this.windowMs, this.max, id));
+      return Number(await this.redis.eval(ASK, 1, key, this.windowMs, max, id));
     } catch (err) {
       // Each server counts for itself until Redis is back, which is still a limit.
       this.log.warn({ err: (err as Error).message, limit: this.name }, 'Limiting from memory');
-      return this.askMemory(who, id);
+      return this.askMemory(who, id, max);
     }
   }
 
-  private askMemory(who: string, id: string): number {
+  private askMemory(who: string, id: string, max: number): number {
     const now = Date.now();
     const recent = (this.memory.get(who) ?? []).filter((time) => time > now - this.windowMs);
     const [oldest] = recent;
-    if (oldest !== undefined && recent.length >= this.max) return oldest + this.windowMs - now;
+    if (oldest !== undefined && recent.length >= max) return oldest + this.windowMs - now;
     if (id === '') return 0;
     recent.push(now);
     this.memory.set(who, recent);

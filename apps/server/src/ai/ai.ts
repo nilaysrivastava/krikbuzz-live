@@ -9,9 +9,10 @@ import { type Model, ModelError } from './model.ts';
 export type Feature = 'commentary' | 'ask' | 'moderation' | 'summary';
 
 /**
- * How much of the day's money and calls may be gone before each feature stops. Commentary uses the
- * most and matters the least, because every ball already has a line. So it stops first, and there
- * is always something left for questions and for keeping the chat clean.
+ * How much may be used before each feature stops: of the day's money, the day's calls and the calls
+ * in any minute. Commentary uses the most and matters the least, because every ball already has a
+ * line. So it stops first, and there is always something left for questions and for keeping the chat
+ * clean.
  */
 const STOPS_AT: Record<Feature, number> = { commentary: 0.6, summary: 0.8, ask: 1, moderation: 1 };
 
@@ -23,6 +24,10 @@ const LONGEST_REST_MS = 10 * 60_000;
 
 /** The day starts when Google's daily allowance does, so that our count matches theirs. */
 const DAY_STARTS_IN = 'America/Los_Angeles';
+
+/** How many calls a feature may make in a minute, if nothing else is using the model. */
+export const callsPerMinute = (feature: Feature, limit: number): number =>
+  Math.max(1, Math.floor(limit * STOPS_AT[feature]));
 
 export interface Job<T> {
   feature: Feature;
@@ -93,7 +98,8 @@ export class Ai {
     try {
       if (!(await this.canAfford(feature))) return null;
       // Shared by all servers. Nobody waits for a free place: the caller has another way.
-      if ((await this.lastMinute.take('all')) > 0) return null;
+      const most = callsPerMinute(feature, this.limits.callsPerMinute);
+      if ((await this.lastMinute.take('all', most)) > 0) return null;
       const signal = AbortSignal.timeout(timeoutMs);
       const reply = await Promise.race([
         model.generate({

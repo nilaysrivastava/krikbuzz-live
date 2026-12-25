@@ -1,4 +1,4 @@
-import { Ai } from './ai/ai.ts';
+import { Ai, callsPerMinute } from './ai/ai.ts';
 import { gemini } from './ai/gemini.ts';
 import { sendAlerts } from './alerts/live.ts';
 import { createPush } from './alerts/push.ts';
@@ -44,8 +44,8 @@ const ai = new Ai({
 log.info({ model: model?.name ?? 'none' }, 'Language model');
 const crowd = new Crowd(bus);
 const downloads = new DownloadLimit();
-// Commentary may use just over half of the calls, so questions and chat always get theirs.
-const gapMs = 60_000 / (config.AI_CALLS_PER_MINUTE * 0.6);
+// Spread over the minute, so that a call is always ready for the next few balls.
+const gapMs = 60_000 / callsPerMinute('commentary', config.AI_CALLS_PER_MINUTE);
 const commentary = new CommentaryWriter({ ai, sql: matchSql, bus, crowd, log, gapMs });
 const app = await buildApp({ config, sql, bus, log, push, ai, crowd, downloads });
 

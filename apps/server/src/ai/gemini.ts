@@ -46,7 +46,11 @@ const failure = z.object({
         z.object({
           /** Such as "37s" or "1.5s". */
           retryDelay: z.string().optional(),
-          violations: z.array(z.object({ quotaId: z.string().default('') })).default([]),
+          violations: z
+            .array(
+              z.object({ quotaId: z.string().default(''), quotaValue: z.string().default('') }),
+            )
+            .default([]),
         }),
       )
       .default([]),
@@ -115,11 +119,14 @@ async function whyNot(response: Response, apiKey: string): Promise<ModelError> {
   const text = `Google answered ${response.status} ${status}: ${said}`;
   if (response.status !== 429) return new ModelError('failed', text);
 
-  const forToday = details.some(({ violations }) =>
-    violations.some(({ quotaId }) => /PerDay/i.test(quotaId)),
-  );
+  const limits = details.flatMap(({ violations }) => violations);
+  const forToday = limits.some(({ quotaId }) => /PerDay/i.test(quotaId));
+  // Google shows an account's limits only to its owner, so the log is where we learn them.
+  const which = limits.map(({ quotaId, quotaValue }) => `${quotaId} is ${quotaValue}`).join(', ');
   const delays = details.map(({ retryDelay = '' }) => Number.parseFloat(retryDelay) * 1000);
   const waitMs = Math.max(0, ...delays.filter(Number.isFinite));
   // The day's allowance does not come back in a few seconds, whatever the suggested delay.
-  return new ModelError('busy', text, { retryAfterMs: forToday ? 10 * 60_000 : waitMs });
+  return new ModelError('busy', which ? `Google's limit ${which}` : text, {
+    retryAfterMs: forToday ? 10 * 60_000 : waitMs,
+  });
 }

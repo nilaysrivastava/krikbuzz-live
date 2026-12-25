@@ -8,7 +8,7 @@ import type { Bus } from '../live/bus.ts';
 import type { Crowd } from '../live/crowd.ts';
 import type { BallRow } from '../matches/store.ts';
 import { problemWith } from './check.ts';
-import { fill, gapsFor, openLineFor } from './lines.ts';
+import { fill, gapsFor, kindOf, openLineFor } from './lines.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
@@ -17,25 +17,48 @@ const MAX_WAITING = 8;
 
 const INSTRUCTIONS = `You are a cricket commentator writing for fans who follow a match on their phones.
 
-You get a list of balls. Write one lively sentence for each, or two very short ones, of at most 20 words.
+You get a list of balls. Write one lively, natural sentence for each, or two very short ones, of at most 20 words.
 
 Facts come only from the ball:
-- Never write a name, a number or a field position yourself. Leave a gap in curly brackets instead, using only the gaps listed for that ball. For example: "{batter} leans into it and threads the gap at {zone} for four!"
-- Say plainly what happened: use the word in "event" for a wicket, a four, a six, a wide, a no-ball or a bye.
+- Never write a name, a number or a field position yourself. Leave a gap in curly brackets instead, using only the gaps listed for that ball. Do not write "leg side" or "off side" either.
+- Each gap already has its unit: {runs} becomes "5 runs", {speed} becomes "141 km/h", {distance} becomes "88 metres".
+- Say what happened, using the words in "event". Do not call it a wicket, a four or a six if it was not one.
+- For a wicket, say who is out with {out}.
+- You are not told which shot was played or what kind of delivery it was. So no sweep, pull, hook, cut, drive, flick or edge, and no yorker, bouncer or swing. Say plays, works, pushes, sends, hits, finds or times it.
+- Only a "spin" bowler spins or flights the ball. Only "fast" and "medium" bowlers have pace.
 - Do not mention earlier balls, the score, records, the crowd, umpires or the weather. You do not know them.
-- Do not call something a wicket, a four or a six if it was not one.
-- "example" shows a plain way to say it. Do better than that, and do not copy it.
-- Use only letters and simple punctuation.`;
+
+Style: vary how you start, and do not start with {speed}. Mention the speed only now and then. "example" shows a plain way to say it. Do better than that, and do not copy it. Use only letters and simple punctuation.
+
+Good lines:
+- four: "{batter} leans into it and threads the gap at {zone} for four!"
+- six: "Oh, that is enormous! {batter} sends it {distance} over {zone} for six."
+- caught: "{batter} goes for glory, but {fielder} is waiting at {zone}. {out} is caught!"
+- lbw: "Big shout from {bowler}, and it is given! {out} is lbw."
+- leg bye: "Off the pads of {batter}, and they sneak a leg bye."
+- no run: "Nothing doing. {bowler} keeps {batter} quiet, and there is no run."`;
 
 const reply = z.object({
   lines: z.array(z.object({ id: z.number().int(), line: z.string().max(300) })).max(AT_ONCE),
 });
 
+/** What happened, in the words a commentator would use. */
+function eventOf(ball: BallRow): string {
+  const kind = kindOf(ball);
+  if (kind === 'caughtAndBowled') return 'caught and bowled';
+  if (ball.wicketKind) return ball.wicketKind === 'runout' ? 'run out' : ball.wicketKind;
+  if (kind === 'noballRuns') return 'no-ball, and the batter hit it for runs';
+  if (ball.extraType === 'noball') return 'no-ball';
+  if (ball.extraType === 'legbye') return 'leg bye';
+  if (ball.extraType) return ball.extraType;
+  return ['no run', 'single', 'two runs', 'three runs', 'four', 'five', 'six'][ball.runsBat] ?? '';
+}
+
 /** What the model is told about a ball: its own data and nothing else. */
 function describe(ball: BallRow, index: number) {
   return {
     id: index + 1,
-    event: ball.wicketKind ?? ball.extraType ?? `${ball.runsBat} off the bat`,
+    event: eventOf(ball),
     batHand: playerById(ball.strikerId).batHand,
     bowling: playerById(ball.bowlerId).bowlingStyle,
     gaps: Object.keys(gapsFor(ball)).map((gap) => `{${gap}}`),

@@ -22,9 +22,10 @@ const schema = z.object({
     .optional(),
   /** The most to spend on the language model in a day, in US dollars. */
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().max(50).default(1),
-  /** The free tier's limits differ per account. Google shows yours in AI Studio. */
+  /** Google shows an account's limits in AI Studio. */
   AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(500),
-  AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+  /** The free tier allows 15. Staying below it means Google never has to refuse us. */
+  AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(13),
   /** The built web app. If it is missing, the server runs as an API only. */
   WEB_FOLDER: z.string().default(fileURLToPath(new URL('../../web/dist', import.meta.url))),
   /** How many reverse proxies sit in front of the app. Wrong values let clients fake their IP. */

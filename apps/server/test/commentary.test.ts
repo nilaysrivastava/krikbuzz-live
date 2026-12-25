@@ -44,6 +44,9 @@ const ball = (over: Partial<BallRow> = {}): BallRow => ({
 const four = ball({ runsBat: 4, shotDistance: 70 });
 const caught = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
 
+const spinner =
+  TEAMS.flatMap(({ players }) => players).find((one) => one.bowlingStyle === 'spin')?.id ?? '';
+
 describe('the line written by code', () => {
   test('exists for every kind of ball, and passes the same check as the model', () => {
     const [comets, tuskers] = TEAMS;
@@ -87,12 +90,20 @@ describe('the line written by code', () => {
   });
 });
 
+test('a bowler who takes the catch is not placed out in the field', () => {
+  const own = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-10' });
+  expect(Object.keys(gapsFor(own)).sort()).toEqual(['batter', 'bowler', 'out', 'speed']);
+  expect(Object.keys(gapsFor(caught))).toEqual(expect.arrayContaining(['fielder', 'zone']));
+});
+
 describe('checking what the model wrote', () => {
   test.each([
     ['{batter} leans into it and threads the gap at {zone} for four!', four],
     ['Too much width from {bowler}, and that races to the boundary.', four],
     ['{out} goes for glory and {fielder} takes a fine catch at {zone}.', caught],
     ['Beaten for pace. {bowler} is up at {speed}, and {batter} cannot score.', ball()],
+    ['{fielder} pulls off a fine catch at {zone}, and {out} has to go.', caught],
+    ['{bowler} flights it and {batter} waits. No run.', ball({ bowlerId: spinner })],
   ])('lets through: %s', (line, row) => {
     expect(problemWith(line, row)).toBeNull();
   });
@@ -113,6 +124,13 @@ describe('checking what the model wrote', () => {
     ['a gap this ball does not have', '{batter} hits it {distance} for four.', four],
     ['markup', '{batter} hits <b>four</b> through {zone}.', four],
     ['a link', '{batter} hits four, see https://x.co', four],
+    ['a shot it was not told about', '{batter} sweeps it past {zone} for four.', four],
+    ['a delivery it was not told about', 'A yorker, and {batter} still finds four.', four],
+    ['spin from a fast bowler', '{bowler} flights it, and {batter} hits four.', four],
+    ['pace from a spinner', 'Too much heat for {batter}. No run.', ball({ bowlerId: spinner })],
+    ['a unit said twice', '{batter} helps himself to {runs} runs, all in one four.', four],
+    ['the speed as the first word', '{speed} from {bowler}, and it still goes for four.', four],
+    ['a wicket without saying who is out', '{fielder} takes a fine catch at {zone}.', caught],
     ['nothing much', 'Four.', four],
     ['too much', `Four. ${'What a shot that was. '.repeat(12)}`, four],
   ])('refuses %s', (_, line, row) => {
@@ -280,6 +298,30 @@ describe('writing for a live match', () => {
       'gaps',
       'id',
     ]);
+  });
+
+  test('says what happened in words a commentator would use', async () => {
+    h.model.reply = () => ({ lines: [] });
+    crowd.report('demo', 1);
+    // The report travels over the bus, so it takes a moment.
+    await vi.waitFor(() => expect(crowd.isHere('demo')).toBe(true));
+    const out = { playerOutId: 'comets-3' };
+    const kinds: [string, Partial<BallRow>][] = [
+      ['no run', {}],
+      ['two runs', { runsBat: 2 }],
+      ['six', { runsBat: 6 }],
+      ['leg bye', { extraType: 'legbye', extraRuns: 1 }],
+      ['no-ball', { extraType: 'noball', extraRuns: 1 }],
+      ['run out', { wicketKind: 'runout', fielderId: 'tuskers-3', ...out }],
+      ['caught', { wicketKind: 'caught', fielderId: 'tuskers-3', ...out }],
+      ['caught and bowled', { wicketKind: 'caught', fielderId: 'tuskers-10', ...out }],
+    ];
+    for (const [event, row] of kinds) {
+      writer.add(ball(row));
+      await writer.idle();
+      const [told] = JSON.parse(h.model.requests.at(-1)?.input ?? '[]');
+      expect(told.event).toBe(event);
+    }
   });
 
   test('ignores lines for balls it did not ask about', async () => {

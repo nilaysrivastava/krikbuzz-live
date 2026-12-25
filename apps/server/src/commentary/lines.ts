@@ -10,14 +10,16 @@ export type Gaps = Partial<Record<string, string>>;
 
 export function gapsFor(ball: BallRow): Gaps {
   const name = (id: string | null) => (id ? playerById(id).name : undefined);
+  // The bowler catches it on the pitch, wherever the shot was going, and is already named once.
+  const byBowler = ball.wicketKind === 'caught' && ball.fielderId === ball.bowlerId;
   const gaps: Gaps = {
     batter: name(ball.strikerId),
     bowler: name(ball.bowlerId),
     speed: `${ball.speedKph} km/h`,
     out: name(ball.playerOutId),
-    fielder: name(ball.fielderId),
+    fielder: byBowler ? undefined : name(ball.fielderId),
   };
-  if (ball.shotAngle !== null) {
+  if (ball.shotAngle !== null && !byBowler) {
     gaps.zone = zoneFor(ball.shotAngle, playerById(ball.strikerId).batHand);
   }
   // Only a six is measured. For anything else the number would mean nothing to a fan.

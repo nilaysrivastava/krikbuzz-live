@@ -203,10 +203,10 @@ Argon2id is slow on purpose. Only two hashes run at once, so a burst of signups 
 
 One Arm server on AWS EC2 in Sydney runs everything in containers: Caddy, two copies of the app, Postgres and Redis. `deploy/aws/template.yml` describes all of it.
 
-- **Each container has only the rights it needs.** The app runs as an ordinary user, cannot change its own files, and logs in to the database without superuser rights.
+- **Each container has only the rights it needs.** The app runs as an ordinary user, cannot change its own files, and logs in to the database without superuser rights. No container can use the server's AWS role.
 - **Only web traffic gets in.** Ports 80 and 443 are open. There is no SSH, and Postgres and Redis cannot be reached from outside.
 - **HTTPS** comes from Caddy, which gets and renews a free certificate.
-- **Secrets** are encrypted in AWS Parameter Store. Only this server's role can read them, and nothing secret is in the repo.
+- **Secrets** are encrypted in AWS Parameter Store. The server's role can read this app's settings and no others, and nothing secret is in the repo.
 - **Releases** replace the two copies one at a time, so the match never stops. `deploy/aws/release.sh` does this for any commit on `main`. For a few seconds the two copies hold different versions of the page, so Caddy looks for a missing file on both.
 
 Measured from India with 50 fans: balls arrive in 149 ms at the median and 444 ms at worst. Most of that is the distance to Sydney, the only Region this AWS account may use.

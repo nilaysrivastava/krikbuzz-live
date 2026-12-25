@@ -15,8 +15,10 @@ Parameters:
     Type: String
     Default: t4g.small
   Image:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Type: AWS::EC2::Image::Id
+    # Fixed on purpose. With "the latest image", any later change to this file could replace the
+    # server, and the database with it. Amazon Linux 2023 for Arm, December 2026.
+    Default: ami-088aa8307e56b30c3
 
 Resources:
   ServerRole:
@@ -28,10 +30,28 @@ Resources:
           - Effect: Allow
             Principal: { Service: ec2.amazonaws.com }
             Action: sts:AssumeRole
-      ManagedPolicyArns:
-        # Lets us open a shell and run commands through AWS instead of SSH.
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
+        # Lets us run commands through AWS instead of SSH. The ready-made policy for this also lets
+        # the server read every stored setting in the account, so this lists only what is needed.
+        # The agent also asks for scheduled jobs, which we do not use, and logs that as refused.
+        - PolicyName: take-commands
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                  - ec2messages:AcknowledgeMessage
+                  - ec2messages:DeleteMessage
+                  - ec2messages:FailMessage
+                  - ec2messages:GetEndpoint
+                  - ec2messages:GetMessages
+                  - ec2messages:SendReply
+                Resource: "*"
         - PolicyName: read-own-settings
           PolicyDocument:
             Version: "2012-10-17"
@@ -81,8 +101,8 @@ Resources:
           AssociatePublicIpAddress: true
       MetadataOptions:
         HttpTokens: required
-        # 2 lets the app containers use the server role, which Bedrock needs later.
-        HttpPutResponseHopLimit: 2
+        # 1 keeps the app containers from using the server's role. Bedrock would need 2.
+        HttpPutResponseHopLimit: 1
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
           Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }

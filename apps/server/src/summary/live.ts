@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 import type { Ai } from '../ai/ai.ts';
 import { problemWithProse } from '../ai/prose.ts';
+import { noteRefusal } from '../ai/refusals.ts';
 import { fill } from '../commentary/lines.ts';
 import type { Sql } from '../db/client.ts';
 import type { Bus } from '../live/bus.ts';
@@ -50,7 +51,7 @@ export async function summariseInnings(
     };
     await publish(summary);
 
-    const lines = await reword(ai, log, drafts);
+    const lines = await reword(sql, ai, log, drafts);
     if (!lines) return;
     const highlights = summary.highlights.map((one, i) => ({ ...one, text: lines[i] ?? one.text }));
     await publish({ ...summary, highlights, writtenBy: 'ai' });
@@ -70,7 +71,12 @@ You get three sentences with gaps in curly brackets, such as {batter} and {runs}
 - Use only letters and simple punctuation.`;
 
 /** The model's wording for all three highlights, or null if any of them fails the check. */
-async function reword(ai: Ai, log: FastifyBaseLogger, drafts: Draft[]): Promise<string[] | null> {
+async function reword(
+  sql: Sql,
+  ai: Ai,
+  log: FastifyBaseLogger,
+  drafts: Draft[],
+): Promise<string[] | null> {
   const written = await ai.run({
     feature: 'summary',
     instructions: INSTRUCTIONS,
@@ -87,7 +93,12 @@ async function reword(ai: Ai, log: FastifyBaseLogger, drafts: Draft[]): Promise<
     const problem = keepsEveryGap(line, draft) ? problemWithProse(line, draft.gaps, 240) : 'gaps';
     const text = fill(line, draft.gaps);
     if (problem || !text) {
-      log.warn({ problem, line }, 'Summary line refused');
+      noteRefusal(sql, log, {
+        feature: 'summary',
+        line,
+        problem: problem === 'gaps' ? 'leaves out a fact, or adds one' : (problem ?? 'is empty'),
+        instead: finish(draft).text,
+      });
       return null;
     }
     lines.push(text);

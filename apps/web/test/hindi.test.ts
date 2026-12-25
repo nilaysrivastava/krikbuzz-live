@@ -50,6 +50,15 @@ test('says what happened: a wicket is out, a six is a six', () => {
   }
 });
 
+test('a catch is given to whoever took it', () => {
+  const caught = balls.filter(({ wicket }) => wicket?.kind === 'caught');
+  const own = caught.filter(({ wicket, bowler }) => wicket?.fielder?.id === bowler.id);
+  const others = caught.filter((ball) => !own.includes(ball));
+  expect(own.length).toBeGreaterThan(0);
+  for (const ball of own) expect(hindiLine(ball)).toContain('अपनी ही गेंद पर');
+  for (const ball of others) expect(hindiLine(ball)).not.toContain('अपनी ही गेंद पर');
+});
+
 test('reads the score, and what is needed in a chase', () => {
   const score = {
     teamId: 'comets',

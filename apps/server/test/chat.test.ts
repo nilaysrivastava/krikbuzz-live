@@ -221,7 +221,10 @@ describe('with a model as a second opinion', () => {
   let sent: Json[];
   beforeAll(async () => {
     ai = await createHarness({}, { withModel: true });
-    ai.bus.onMessage((message) => sent.push(JSON.parse(message)));
+    ai.bus.onMessage((message) => {
+      const heard = JSON.parse(message);
+      if (heard.type.startsWith('chat')) sent.push(heard);
+    });
     await ai.bowl(1);
   });
   afterAll(() => ai.close());

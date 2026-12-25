@@ -23,7 +23,7 @@ const REST_MS = 30_000;
 const LONGEST_REST_MS = 10 * 60_000;
 
 /** The day starts when Google's daily allowance does, so that our count matches theirs. */
-const DAY_STARTS_IN = 'America/Los_Angeles';
+export const DAY_STARTS_IN = 'America/Los_Angeles';
 
 /** How many calls a feature may make in a minute, if nothing else is using the model. */
 export const callsPerMinute = (feature: Feature, limit: number): number =>

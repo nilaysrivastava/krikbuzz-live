@@ -18,6 +18,8 @@ import { registerMatchRoutes } from './matches/routes.ts';
 import { registerPredictionRoutes } from './predictions/routes.ts';
 import { registerReactionRoutes } from './reactions/routes.ts';
 import { registerResultRoutes } from './results/routes.ts';
+import type { Fleet } from './status/fleet.ts';
+import { registerStatusRoute } from './status/routes.ts';
 import { registerSummaryRoute } from './summary/routes.ts';
 import { PAGE_POLICY, PERMISSIONS, serveWebApp } from './web.ts';
 
@@ -32,12 +34,14 @@ interface Parts {
   push: Push;
   ai: Ai;
   crowd: Crowd;
+  fleet: Fleet;
   /** Shared with the live feed, so that both count towards one limit. */
   downloads?: DownloadLimit;
 }
 
 export async function buildApp(parts: Parts): Promise<FastifyInstance> {
-  const { config, sql, bus, log, push, ai, crowd, downloads = new DownloadLimit() } = parts;
+  const { config, sql, bus, log, push, ai, crowd, fleet } = parts;
+  const { downloads = new DownloadLimit() } = parts;
   const hops = config.TRUST_PROXY_HOPS;
   const app = Fastify({
     // Believe only our own proxies about who the caller is, never the caller.
@@ -93,6 +97,7 @@ export async function buildApp(parts: Parts): Promise<FastifyInstance> {
   registerResultRoutes(app, sql);
   registerAlertRoutes(app, sql, push);
   registerReactionRoutes(app, bus, crowd);
+  registerStatusRoute(app, sql, fleet, config.AI_CALLS_PER_DAY);
   await serveWebApp(app, config.WEB_FOLDER);
   return app;
 }

@@ -57,12 +57,16 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 Beyond the brief:
 
-| Feature     | What it does                                                                                                     |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| Win chance  | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins                 |
-| Match story | How the match swung, the balls that turned it, a run race, runs per over, and a shot map for each batter         |
-| Catch me up | Plays the key moments of the match again on the ground, in under a minute. Tap any ball in the feed to replay it |
-| Season      | Every finished match with its scorecard and player of the match, and records for runs and wickets                |
+| Feature           | What it does                                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Win chance        | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins                              |
+| Match story       | How the match swung, the balls that turned it, a run race, runs per over, and a shot map for each batter                      |
+| Catch me up       | Plays the key moments of the match again on the ground, in under a minute. Tap any ball in the feed to replay it              |
+| Season            | Every finished match with its scorecard and player of the match, and records for runs and wickets                             |
+| Living stadium    | Fans react with a tap and everyone sees it. Crowd sound is made in the browser, and big moments set off flashes in the stands |
+| Radio             | Reads the commentary aloud in English or Hindi. The feed can be read in Hindi too                                             |
+| Beat the Bot      | A bot predicts every over from the same balls. Your points against its, and your streak                                       |
+| Behind the scenes | Both servers, each ball's journey and delay, and the lines our checks stopped the AI from saying. Open `/#behind`             |
 
 ### How the AI features behave
 
@@ -94,6 +98,8 @@ Every AI feature has two layers: a version that always works without waiting for
 | `GET /api/matches/:id/results`           | Anyone    | Finished matches, newest first. `?before=<run>` for older ones                    |
 | `GET /api/matches/:id/results/:run`      | Anyone    | The full scorecard of a finished match                                            |
 | `GET /api/matches/:id/season`            | Anyone    | Matches won by each side, and the season's records                                |
+| `POST /api/matches/:id/reactions`        | Anyone    | `{ counts: { clap: 3 } }`. Also `fire`, `wow`, `heart` and `sad`                  |
+| `GET /api/status`                        | Anyone    | The servers running, the feed, AI use and refused lines                           |
 | `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds                 |
 | `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones                             |
 | `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts                          |
@@ -117,6 +123,7 @@ Connect to `/ws?matchId=demo&since=<seq>`. Every message is JSON with a `type`:
 | `commentary`   | A better line, `text`, for the ball with `seq` equal to `ballSeq`                       |
 | `summary`      | An innings ended. A headline and 3 highlights                                           |
 | `result`       | A match has finished and is in the season. `run` is its number                          |
+| `reactions`    | What fans tapped in the last second, added up: `counts`                                 |
 | `watching`     | How many fans are watching, across all servers                                          |
 
 `since` is the last `seq` you have. Use 0 for the current match from its first ball, or leave it out for new balls only. If the connection closes, reconnect with your last `seq`.
@@ -182,5 +189,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Tried the real model on live balls, chat and trick questions, then tuned prompts, checks and limits |
 | 25 Dec       | Wrote the bank of commentary lines, the season page and the win chance forecast                     |
 | 25 Dec       | Wrote the match story charts and the replay player, and measured recovery from lost packets         |
+| 25 Dec       | Wrote reactions, crowd sound, radio, the Hindi lines, the bot and the behind-the-scenes page        |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

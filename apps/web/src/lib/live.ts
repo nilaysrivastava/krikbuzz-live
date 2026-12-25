@@ -90,6 +90,8 @@ export type LiveEventMap = {
   'chat-removed': { messageId: string };
   result: { run: number };
   reactions: { counts: ReactionCounts };
+  /** Every new ball as it arrives, before anything is done with it. Not those being replayed. */
+  ball: Ball;
 };
 export function onLive<K extends keyof LiveEventMap>(
   type: K,
@@ -198,6 +200,9 @@ const connection = new LiveConnection({
         latest = null;
         return;
       case 'ball':
+        if (message.seq > replayUntil) {
+          liveEvents.dispatchEvent(new CustomEvent('ball', { detail: message }));
+        }
         return onBall(message);
       case 'commentary':
         return addLine(message.ballSeq, message.text);

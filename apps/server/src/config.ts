@@ -26,6 +26,8 @@ const schema = z.object({
   AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(500),
   /** The free tier allows 15. Staying below it means Google never has to refuse us. */
   AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(13),
+  /** The commit this was built from. Shown on the page about how the app works. */
+  RELEASE: z.string().max(40).default('local'),
   /** The built web app. If it is missing, the server runs as an API only. */
   WEB_FOLDER: z.string().default(fileURLToPath(new URL('../../web/dist', import.meta.url))),
   /** How many reverse proxies sit in front of the app. Wrong values let clients fake their IP. */

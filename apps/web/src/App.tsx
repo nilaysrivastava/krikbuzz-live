@@ -1,10 +1,18 @@
-import { CircleQuestionMark, ClipboardList, MessageCircle, Radio, Target } from 'lucide-react';
+import {
+  Activity,
+  CircleQuestionMark,
+  ClipboardList,
+  MessageCircle,
+  Radio,
+  Target,
+} from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { AlertButton } from './components/AlertButton';
 import { Announcer } from './components/Announcer';
 import { Ask } from './components/Ask';
+import { Behind } from './components/Behind';
 import { Chat } from './components/Chat';
 import { CheerBar } from './components/Cheers';
 import { Crease } from './components/Crease';
@@ -48,6 +56,7 @@ export function App() {
   const { load, error, view } = useLive();
   const restore = useSession((session) => session.restore);
   const [tab, setTab] = useTab();
+  const behind = useBehindOpen();
   const onMatch = MATCH_PAGES.some(({ id }) => id === tab);
   /** Which of the five buttons at the bottom is lit. */
   const lit = onMatch ? 'card' : tab;
@@ -60,7 +69,7 @@ export function App() {
     // CSS animations respect a fan's "reduce motion" setting in index.css. This covers the rest.
     <MotionConfig reducedMotion="user">
       <Header />
-      <main className="mx-auto pb-24 lg:grid lg:grid-cols-[330px_minmax(0,1fr)_360px] lg:items-start lg:pb-10">
+      <main className="mx-auto lg:grid lg:grid-cols-[330px_minmax(0,1fr)_360px] lg:items-start lg:pb-10">
         <Stage compact={tab !== 'live'} />
         {error && (
           <div className="p-4 lg:col-span-3 lg:px-8">
@@ -181,6 +190,16 @@ export function App() {
           ))}
         </div>
       </nav>
+      <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 px-4 pb-24 text-sm text-mute lg:border-t lg:border-line lg:py-6">
+        <a
+          href="#behind"
+          className="inline-flex min-h-11 items-center gap-2 font-semibold text-ink underline underline-offset-4"
+        >
+          <Activity aria-hidden="true" className="size-4" /> Behind the scenes
+        </a>
+        <span>An invented match with invented players, bowled by our own simulator.</span>
+      </footer>
+      <Behind open={behind} onClose={() => setTab(tab)} />
       <LoginDialog />
       <Reel />
       <Announcer />
@@ -212,12 +231,26 @@ function Panel({
   );
 }
 
+/** The page about how the app works has an address of its own, so that it can be shared. */
+function useBehindOpen(): boolean {
+  const read = () => location.hash === '#behind';
+  const [open, setOpen] = useState(read);
+  useEffect(() => {
+    const follow = () => setOpen(read());
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  });
+  return open;
+}
+
 /** The open tab lives in the address, so the back button and shared links work. */
 function useTab(): [Tab, (tab: Tab) => void] {
   const read = () => PAGES.find(({ id }) => `#${id}` === location.hash)?.id ?? 'live';
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const follow = () => {
+      // That page opens over this one, which stays as it was.
+      if (location.hash === '#behind' || read() === tab) return;
       setTab(read());
       window.scrollTo(0, 0);
     };

@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { Ai, callsPerMinute } from './ai/ai.ts';
 import { withBackup } from './ai/backup.ts';
 import { gemini } from './ai/gemini.ts';
@@ -21,6 +22,7 @@ import { ballView } from './matches/views.ts';
 import { finishOver } from './predictions/live.ts';
 import { keepMissedResults, keepResult } from './results/live.ts';
 import { runSimulator } from './simulator/simulator.ts';
+import { Fleet } from './status/fleet.ts';
 import { summariseInnings } from './summary/live.ts';
 
 const config = loadConfig();
@@ -52,13 +54,20 @@ const downloads = new DownloadLimit();
 // Spread over the minute, so that a call is always ready for the next few balls.
 const gapMs = 60_000 / callsPerMinute('commentary', config.AI_CALLS_PER_MINUTE);
 const commentary = new CommentaryWriter({ ai, sql: matchSql, bus, crowd, log, gapMs });
-const app = await buildApp({ config, sql, bus, log, push, ai, crowd, downloads });
+const hub = new Hub({ sql, bus, log, crowd });
+const fleet = new Fleet({
+  bus,
+  // On the server this is the container's name. Elsewhere it could be someone's own computer.
+  name: config.NODE_ENV === 'production' ? hostname() : 'app',
+  release: config.RELEASE,
+  fans: () => hub.clientCount,
+});
+const app = await buildApp({ config, sql, bus, log, push, ai, crowd, fleet, downloads });
 
 const applied = await migrate(sql);
 if (applied.length > 0) log.info({ applied }, 'Database updated');
 await seed(sql, config);
 
-const hub = new Hub({ sql, bus, log, crowd });
 acceptLiveConnections(app, hub, config.TRUST_PROXY_HOPS, downloads);
 await app.listen({ host: config.HOST, port: config.PORT });
 
@@ -69,6 +78,7 @@ const leading = workWhileLeader({
   log,
   signal: stopping.signal,
   work: async (signal) => {
+    fleet.leader = true;
     void keepTidy(sql, log, signal);
     void keepMissedResults(matchSql, log);
     await runSimulator(
@@ -88,6 +98,7 @@ const leading = workWhileLeader({
       },
       signal,
     );
+    fleet.leader = false;
   },
 });
 

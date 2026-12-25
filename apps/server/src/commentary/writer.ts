@@ -3,13 +3,14 @@ import { playerById } from '@krikbuzz/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 import type { Ai } from '../ai/ai.ts';
+import { noteRefusal } from '../ai/refusals.ts';
 import type { Sql } from '../db/client.ts';
 import type { Bus } from '../live/bus.ts';
 import type { Crowd } from '../live/crowd.ts';
 import type { BallRow } from '../matches/store.ts';
 import { problemWith } from './check.ts';
 import { fill, gapsFor, kindOf } from './lines.ts';
-import { openLineFor } from './pick.ts';
+import { lineFor, openLineFor } from './pick.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
@@ -153,7 +154,14 @@ export class CommentaryWriter {
       const problem = problemWith(line, ball);
       const text = problem ? null : fill(line, gapsFor(ball));
       if (text) rows.push({ matchId: ball.matchId, seq: ball.seq, text });
-      else this.log.warn({ seq: ball.seq, problem, line }, 'Commentary line refused');
+      else {
+        noteRefusal(this.sql, this.log, {
+          feature: 'commentary',
+          line,
+          problem: problem ?? 'has a gap we cannot fill',
+          instead: lineFor(ball),
+        });
+      }
     }
     if (rows.length === 0) return;
     await this.sql`insert into commentary ${this.sql(rows)} on conflict do nothing`;

@@ -34,6 +34,7 @@ This describes what is built today. It grows with each step.
 - **`commentary`**: lines the model wrote for one ball. Cleared together with the ball.
 - **`innings_summaries`**: a headline and three highlights per innings.
 - **`finished_matches`, `player_figures`**: the final scorecard of every match, and what each player did in it. Kept for good.
+- **`refused_lines`**: sentences from the model that our checks stopped, kept for 7 days.
 - **`ai_usage`**: calls, tokens and cost per day and feature. This is what the spending limit reads.
 - **`wicket_alerts`**: one row per device that asked for alerts, for one match.
 
@@ -174,6 +175,24 @@ A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real 
 
 Every two seconds each copy announces how many fans it has, and all copies add up what they hear. A copy that goes quiet for six seconds is no longer counted, so a crash cannot leave a wrong number behind.
 
+### Reactions are added up, not passed on
+
+Sending every tap to every fan would mean fans multiplied by taps, the same growth that breaks chat first. So a page collects its taps for a second and sends the total. Each server adds up what it hears and announces one total a second. However many people tap, a phone gets at most one small message a second from each server. Nothing is stored, and no database is asked.
+
+### The bot has no server code
+
+The bot's picks depend only on the balls and on a seed made from the ball's number, so every phone works out the same bot. That costs the server nothing. Points against it are shown only beside your own, and only for overs you predicted. A bot that plays every over would otherwise sit on top of the leaderboard for ever.
+
+### Sound without a single file
+
+The crowd is filtered noise, and the bat is a short falling tone, both made by the browser's audio engine. So there is nothing to download and no licence to check. The radio uses the voices already on the device. It cannot read a line for every ball, because a line takes longer than a ball. It lets ordinary ones pass while it speaks, and breaks off for a boundary or a wicket.
+
+The Hindi lines work like the English bank: written by an AI ahead of time, with gaps that code fills. Names are wrong to translate by rule, so all 22 are written out. No verb agrees with a player, because a name does not tell us anyone's gender.
+
+### The app can show how it works
+
+Each copy announces itself over Redis every two seconds, so either copy can list both. The page measures its own delays. It first works out how far the device's clock is from the server's, from the quickest of five requests. The answers for all fans are read from the database at most once every two seconds.
+
 ### The page works the score out for itself
 
 The browser runs the same engine as the server. It adds up the balls it receives, then compares its score with the one sent with each ball. If they ever disagree, or a `seq` is missing, it throws its copy away and asks for the match again. So a wrong score is never shown, and live updates need only the balls.
@@ -273,6 +292,8 @@ Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the media
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
+- **Bot:** someone who has watched every ball and someone who has just arrived must meet the same bot. Over 12 matches it has to vary its picks and still score more than always guessing high or low.
+- **Hindi:** every ball of eight matches gets a line with no English and no empty gap left in it.
 - **Match story:** over six matches, the overs add up to the score, every run off the bat is on somebody's shot map, and the turning points are the balls with the biggest swings.
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.

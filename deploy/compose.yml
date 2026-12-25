@@ -21,6 +21,7 @@ x-app: &app
   environment:
     NODE_ENV: production
     PORT: 3000
+    RELEASE: ${VERSION:-local}
     LOG_LEVEL: ${LOG_LEVEL:-info}
     # Not the superuser. See database-login.sql.
     DATABASE_URL: postgres://krikbuzz_app:${APP_DB_PASSWORD:?}@postgres:5432/krikbuzz
@@ -42,8 +43,9 @@ x-app: &app
     database-login: { condition: service_completed_successfully }
 
 services:
-  app-a: *app
-  app-b: *app
+  # The names are shown on the page about how the app works.
+  app-a: { <<: *app, hostname: app-a }
+  app-b: { <<: *app, hostname: app-b }
 
   caddy:
     image: caddy:2-alpine

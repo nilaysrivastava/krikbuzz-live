@@ -16,6 +16,7 @@ import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
 import type { Snapshot } from '../src/matches/store.ts';
 import { type PlayedBall, playNextBall } from '../src/simulator/play-ball.ts';
+import { Fleet } from '../src/status/fleet.ts';
 
 export const ADMIN = { email: 'admin@test.dev', password: 'admin-password' };
 export const FAN = { email: 'fan@test.dev', password: 'fan-password' };
@@ -29,13 +30,21 @@ export type Json = any;
 export function buildApp(
   config: Config,
   sql: Sql,
-  parts: { bus?: Bus; push?: Push; ai?: Ai; crowd?: Crowd; downloads?: DownloadLimit } = {},
+  parts: {
+    bus?: Bus;
+    push?: Push;
+    ai?: Ai;
+    crowd?: Crowd;
+    fleet?: Fleet;
+    downloads?: DownloadLimit;
+  } = {},
 ) {
   const { bus = new LocalBus(), push = new FakePush() } = parts;
   const { ai = aiWith(null, sql, config), crowd = new Crowd(bus) } = parts;
   const { downloads } = parts;
+  const { fleet = new Fleet({ bus, name: 'test', release: 'test', fans: () => 0 }) } = parts;
   const log = createLogger(config);
-  return build({ config, sql, bus, push, ai, crowd, log, ...(downloads && { downloads }) });
+  return build({ config, sql, bus, push, ai, crowd, fleet, log, ...(downloads && { downloads }) });
 }
 
 export const aiWith = (model: Model | null, sql: Sql, config: Config) =>

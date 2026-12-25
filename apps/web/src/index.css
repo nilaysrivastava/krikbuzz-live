@@ -83,6 +83,21 @@ button:disabled {
     transform: translate(10px, -300px) scale(0.9);
   }
 }
+@keyframes glow {
+  0% {
+    background: var(--color-panel);
+    box-shadow: none;
+  }
+  25% {
+    background: var(--team);
+    color: var(--color-on-light);
+    box-shadow: 0 0 22px var(--team);
+  }
+  100% {
+    background: var(--color-panel);
+    box-shadow: none;
+  }
+}
 @keyframes fill {
   from {
     transform: scaleX(0);

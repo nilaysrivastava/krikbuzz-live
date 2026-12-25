@@ -6,8 +6,10 @@ import {
   TEAMS,
 } from '@krikbuzz/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { BANK } from '../src/commentary/bank.ts';
 import { problemWith } from '../src/commentary/check.ts';
-import { fill, gapsFor, kindOf, LINES, lineFor } from '../src/commentary/lines.ts';
+import { fill, gapsFor, kindOf } from '../src/commentary/lines.ts';
+import { lineFor, openLineFor } from '../src/commentary/pick.ts';
 import { CommentaryWriter } from '../src/commentary/writer.ts';
 import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
@@ -46,47 +48,72 @@ const noball = ball({ extraType: 'noball', extraRuns: 1, runsBat: 4, isLegal: fa
 const wides = ball({ extraType: 'wide', extraRuns: 5, isLegal: false });
 const caught = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
 
-const spinner =
-  TEAMS.flatMap(({ players }) => players).find((one) => one.bowlingStyle === 'spin')?.id ?? '';
+const bowlerOf = (style: string) =>
+  TEAMS.flatMap(({ players }) => players).find((one) => one.bowlingStyle === style)?.id ?? '';
+const spinner = bowlerOf('spin');
+const medium = bowlerOf('medium');
 
-describe('the line written by code', () => {
-  test('exists for every kind of ball, and passes the same check as the model', () => {
+describe('the bank of lines', () => {
+  /** Every ball of 40 matches, so that each kind of ball comes up with each kind of bowler. */
+  function manyBalls(): BallRow[] {
     const [comets, tuskers] = TEAMS;
     const side = (team = comets) => ({
       teamId: team?.id ?? '',
       playerIds: (team?.players ?? []).map(({ id }) => id),
     });
     const random = seededRandom(11);
-    const kinds = new Set<string>();
+    const rows: BallRow[] = [];
     for (let match = 0; match < 40; match++) {
-      let state = createMatch([side(comets), side(tuskers)], 20);
+      const sides = [side(comets), side(tuskers)] as const;
+      let state = createMatch(match % 2 ? [sides[1], sides[0]] : [sides[0], sides[1]], 20);
       while (state.status === 'live') {
         const played = applyDelivery(state, simulateDelivery(state, random));
         state = played.state;
         const { wicket, shot, ...rest } = played.ball;
-        const row = ball({
-          ...rest,
-          seq: match * 7 + rest.over + rest.ball,
-          wicketKind: wicket?.kind ?? null,
-          playerOutId: wicket?.playerOutId ?? null,
-          fielderId: wicket?.fielderId ?? null,
-          shotAngle: shot?.angle ?? null,
-          shotDistance: shot?.distance ?? null,
-        });
-        expect(lineFor(row)).toMatch(/^[A-Z].{12,}\.$/);
-        const kind = kindOf(row);
-        kinds.add(kind);
-        for (const line of LINES[kind]) {
-          expect(fill(line, gapsFor(row)), line).not.toBeNull();
-          expect(problemWith(line, row), line).toBeNull();
-        }
+        rows.push(
+          ball({
+            ...rest,
+            seq: rows.length + 1,
+            wicketKind: wicket?.kind ?? null,
+            playerOutId: wicket?.playerOutId ?? null,
+            fielderId: wicket?.fielderId ?? null,
+            shotAngle: shot?.angle ?? null,
+            shotDistance: shot?.distance ?? null,
+          }),
+        );
       }
     }
-    // Every kind came up, so none of them went untested.
-    expect([...kinds].sort()).toEqual(Object.keys(LINES).sort());
+    return rows;
+  }
+  const rows = manyBalls();
+
+  test('gives every ball a line that passes the same check as the model', () => {
+    for (const row of rows) {
+      expect(problemWith(openLineFor(row), row), openLineFor(row)).toBeNull();
+      expect(lineFor(row)).toMatch(/^[A-Z][^{}]{12,}[.!]$/);
+      // A place such as "fine leg" cannot start a sentence, because nothing gives it a capital.
+      expect(lineFor(row)).not.toMatch(/[.!?] [a-z]/);
+    }
   });
 
-  test('is always the same for the same ball', () => {
+  test('has no line that can never be used', () => {
+    const usable = new Set<string>();
+    for (const row of rows) {
+      for (const line of BANK[kindOf(row)]) if (!problemWith(line, row)) usable.add(line);
+    }
+    const all = Object.values(BANK).flat();
+    expect(all.filter((line) => !usable.has(line))).toEqual([]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBeGreaterThan(300);
+  });
+
+  test('hardly ever says the same thing twice in five overs', () => {
+    const said = rows.map(lineFor);
+    const heardLately = said.filter((line, i) => said.slice(Math.max(0, i - 30), i).includes(line));
+    expect(heardLately.length / said.length).toBeLessThan(0.01);
+  });
+
+  test('gives the same ball the same line, so every server and every replay agree', () => {
     expect(lineFor(four)).toBe(lineFor({ ...four }));
     expect(lineFor(ball({ seq: 1 }))).not.toBe(lineFor(ball({ seq: 2 })));
   });
@@ -131,6 +158,8 @@ describe('checking what the model wrote', () => {
     ['a delivery it was not told about', 'A yorker, and {batter} still finds four.', four],
     ['spin from a fast bowler', '{bowler} flights it, and {batter} hits four.', four],
     ['pace from a spinner', 'Too much heat for {batter}. No run.', ball({ bowlerId: spinner })],
+    ['pace from a medium bowler', 'Real pace. No run.', ball({ bowlerId: medium })],
+    ['the wrong person doing something', 'Charging in, {batter} hits four.', four],
     ['a unit said twice', 'Wide from {bowler}, and it costs {runs} runs.', wides],
     ['"the" before a name', 'The {batter} hits it through {zone} for four.', four],
     ['the extra run given to the batter', 'No-ball, and {batter} hits it for {runs}.', noball],
@@ -195,7 +224,7 @@ describe('writing for a live match', () => {
     const row = await plainBall();
     await fan.reaches(row.seq);
     const before = fan.messages.find((m) => m.type === 'ball' && m.seq === row.seq);
-    expect(before).toMatchObject({ commentary: lineFor(row), commentaryBy: 'code' });
+    expect(before).toMatchObject({ commentary: lineFor(row), commentaryBy: 'ai-bank' });
 
     writer.add(row);
     await fan.until(() => fan.messages.some(({ type }) => type === 'commentary'));
@@ -219,7 +248,7 @@ describe('writing for a live match', () => {
     await Promise.all([fan.leave(), late.leave()]);
   });
 
-  test('keeps the line written by code when the model gets it wrong', async () => {
+  test('keeps the line from the bank when the model gets it wrong', async () => {
     h.model.reply = (input) => ({
       lines: [{ id: input[0].id, line: 'Six! {batter} has 99 now.' }],
     });
@@ -230,7 +259,7 @@ describe('writing for a live match', () => {
     expect(h.model.requests).toHaveLength(1);
     expect(await fetched(row.seq)).toMatchObject({
       commentary: lineFor(row),
-      commentaryBy: 'code',
+      commentaryBy: 'ai-bank',
     });
   });
 
@@ -362,6 +391,6 @@ describe('writing for a live match', () => {
     const row = await plainBall();
     writer.add(row);
     await writer.idle();
-    expect((await fetched(row.seq)).commentaryBy).toBe('code');
+    expect((await fetched(row.seq)).commentaryBy).toBe('ai-bank');
   });
 });

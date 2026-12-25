@@ -38,10 +38,10 @@ const NOT_IN_THE_DATA =
 const SHOT_OR_DELIVERY =
   /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|bang(s|ed)? it in|pitch(es|ed)?|dances?|down the (track|pitch|wicket)|off stump|leg stump)\b/i;
 
-/** Only a spinner spins it, and only the others are quick. */
+/** Only a spinner spins it, and only a fast bowler is quick. */
 const SPIN = /\b(spin(s|ner|ning)?|spun|turn|flight(s|ed)?|toss(es|ed) it up|loops?)\b/i;
 const PACE =
-  /\b(pace|heat|rockets?|thunderbolt|express|fiery|steams?|steaming|charges?|charging)\b/i;
+  /\b(pace|heat|rockets?|thunderbolt|express|fiery|steams?|steaming|charges?|charging|hurried|too quick)\b/i;
 
 /** Each gap already has its unit, so "{runs} runs" would come out as "5 runs runs". */
 const UNIT_TWICE = /\{runs\} runs?\b|\{speed\} ?k|\{distance\} met/i;
@@ -79,14 +79,21 @@ export function problemWith(line: string, ball: BallRow): string | null {
   if (NOT_IN_THE_DATA.test(line)) return 'mentions something the ball does not tell us';
   if (FIELD_POSITION.test(line)) return 'names a field position by itself';
   if (SHOT_OR_DELIVERY.test(line)) return 'names a shot or a delivery by itself';
-  const spinner = playerById(ball.bowlerId).bowlingStyle === 'spin';
-  if ((spinner ? PACE : SPIN).test(line)) return 'gives the bowler the wrong style';
+  const { bowlingStyle } = playerById(ball.bowlerId);
+  if (
+    (bowlingStyle !== 'spin' && SPIN.test(line)) ||
+    (bowlingStyle !== 'fast' && PACE.test(line))
+  ) {
+    return 'gives the bowler the wrong style';
+  }
   if (UNIT_TWICE.test(line)) return 'says a unit twice';
   // One of those runs is the penalty, so "hits it for {runs}" would give the batter too many.
   if (ball.extraType === 'noball' && /\{runs\}(?! in all)/.test(line)) {
     return 'gives the batter the extra run';
   }
   if (/^\{speed\}/.test(line)) return 'starts with the speed';
+  // "Rattling in, {bowler} is worked away" says the wrong person is rattling in.
+  if (/^\w+ing\b[^.!?]*,/.test(line)) return 'starts with what someone was doing';
   if (ball.wicketKind && !line.includes('{out}')) return 'does not say who is out';
   const true_ = truths(ball);
   for (const [claim, words] of Object.entries(CLAIMS) as [Claim, RegExp][]) {

@@ -11,7 +11,7 @@ import {
   runRate,
   teamById,
 } from '@krikbuzz/engine';
-import { lineFor } from '../commentary/lines.ts';
+import { lineFor } from '../commentary/pick.ts';
 import { best, partnerships } from '../matches/stats.ts';
 import type { BallRow, MatchRow } from '../matches/store.ts';
 import { count, listOf, oversText } from '../words.ts';

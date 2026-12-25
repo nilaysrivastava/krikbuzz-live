@@ -14,7 +14,7 @@ import {
   teamById,
   zoneFor,
 } from '@krikbuzz/engine';
-import { lineFor } from '../commentary/lines.ts';
+import { lineFor } from '../commentary/pick.ts';
 import type { BallRow, MatchRow } from './store.ts';
 
 /** Turns stored rows and scoring state into the JSON the API sends. Nothing here changes data. */
@@ -81,10 +81,13 @@ export function ballView(ball: BallRow) {
   };
 }
 
-/** Every ball has a line the moment it is bowled. The model's own line may replace it soon after. */
-function commentaryView(ball: BallRow): { commentary: string; commentaryBy: 'ai' | 'code' } {
+/**
+ * Every ball has a line the moment it is bowled, from the bank an AI wrote ahead of time. One the
+ * model writes for this very ball may replace it soon after.
+ */
+function commentaryView(ball: BallRow): { commentary: string; commentaryBy: 'ai' | 'ai-bank' } {
   if (ball.commentary) return { commentary: ball.commentary, commentaryBy: 'ai' };
-  return { commentary: lineFor(ball), commentaryBy: 'code' };
+  return { commentary: lineFor(ball), commentaryBy: 'ai-bank' };
 }
 
 function scoreView(runs: number, wickets: number, legalBalls: number) {

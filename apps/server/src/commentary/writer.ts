@@ -8,7 +8,8 @@ import type { Bus } from '../live/bus.ts';
 import type { Crowd } from '../live/crowd.ts';
 import type { BallRow } from '../matches/store.ts';
 import { problemWith } from './check.ts';
-import { fill, gapsFor, kindOf, LINES, openLineFor } from './lines.ts';
+import { fill, gapsFor, kindOf } from './lines.ts';
+import { openLineFor } from './pick.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
@@ -25,10 +26,10 @@ Facts come only from the ball:
 - Say what happened, using the words in "event". Do not call it a wicket, a four or a six if it was not one.
 - For a wicket, say who is out with {out}.
 - You are not told which shot was played or what kind of delivery it was. So no sweep, pull, hook, cut, drive, flick or edge, and no yorker, bouncer or swing. Say plays, works, pushes, sends, hits, finds or times it.
-- Only a "spin" bowler spins or flights the ball. Only "fast" and "medium" bowlers have pace.
+- Only a "spin" bowler spins or flights the ball. Only a "fast" bowler has pace.
 - Do not mention earlier balls, the score, records, the crowd, umpires or the weather. You do not know them.
 
-Style: vary how you start, and do not start with {speed}. "example" shows a plain way to say it. Do better than that, and do not copy it. Use only letters and simple punctuation.
+Style: vary how you start, and do not start with {speed} or with a word such as "charging" or "looking". "example" shows a plain way to say it. Do better than that, and do not copy it. Use only letters and simple punctuation.
 
 Good lines:
 - four: "{batter} leans into it and threads the gap at {zone} for four!"
@@ -72,12 +73,12 @@ function describe(ball: BallRow, index: number) {
       .filter((gap) => gap !== 'runs' || !noball)
       .map((gap) => `{${gap}}`),
     // With its gaps open, so that it shows how to leave them.
-    example: noball ? LINES.noball[0] : openLineFor(ball),
+    example: openLineFor(noball ? { ...ball, runsBat: 0, extraRuns: 1 } : ball),
   };
 }
 
 /**
- * Replaces the line written by code with a livelier one from the model, a moment later.
+ * Replaces the line from the bank with one the model writes for this very ball, a moment later.
  *
  * It works beside the match and never in its way: the ball has already gone out to fans. Only the
  * server that bowls does this, so each ball is written once.

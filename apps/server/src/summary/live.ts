@@ -64,6 +64,7 @@ const INSTRUCTIONS = `You write the highlights of a cricket innings for fans on 
 You get three sentences with gaps in curly brackets, such as {batter} and {runs}. Rewrite each as one lively sentence of at most 25 words, in the same order.
 
 - Keep every gap of a sentence, exactly once each, and use no others. Each gap already includes its unit: {runs} becomes "64 runs".
+- Gaps for people become full names, so never put "the" before them.
 - Keep the meaning. Never swap what the gaps refer to.
 - Write no names, no digits and no numbers in words. Add no facts: you know nothing else about the match.
 - Use only letters and simple punctuation.`;

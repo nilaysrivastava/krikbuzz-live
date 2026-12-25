@@ -103,6 +103,7 @@ test.each<[string, (line: string) => string]>([
   ['adds a number', (line) => `${line} That is 100 in all.`],
   ['adds a name', (line) => `${line} Just like Kohli.`],
   ['drops a fact', (line) => line.replace(/\{runs\}|\{sixes\}/, 'plenty')],
+  ['puts "the" before a name', (line) => line.replace(/^\{(batter|bowler)\}/, 'The {$1}')],
   ['repeats a fact', (line) => `${line} ${line}`],
 ])('the wording by code stays if the model %s', async (_, spoil) => {
   h.model.reply = (input) => ({ lines: input.map(({ line }: Json) => spoil(line)) });

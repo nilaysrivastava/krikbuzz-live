@@ -20,6 +20,8 @@ export function problemWithProse(line: string, gaps: Gaps, maxLength = 180): str
   const filled = fill(line, gaps);
   if (filled === null) return 'has a gap we cannot fill';
   if (/[{}]/.test(filled)) return 'has a broken gap';
+  // "The {batter}" looks right to the model, which does not see that it becomes "The Zubin".
+  if (/\b([Tt]he|[Aa]n?) [A-Z]/.test(filled)) return 'puts "the" before a name';
   if (filled.length < 10 || filled.length > maxLength) return 'has the wrong length';
   return null;
 }

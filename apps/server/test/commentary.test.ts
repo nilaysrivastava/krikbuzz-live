@@ -132,6 +132,7 @@ describe('checking what the model wrote', () => {
     ['spin from a fast bowler', '{bowler} flights it, and {batter} hits four.', four],
     ['pace from a spinner', 'Too much heat for {batter}. No run.', ball({ bowlerId: spinner })],
     ['a unit said twice', 'Wide from {bowler}, and it costs {runs} runs.', wides],
+    ['"the" before a name', 'The {batter} hits it through {zone} for four.', four],
     ['the extra run given to the batter', 'No-ball, and {batter} hits it for {runs}.', noball],
     ['a length it was not told about', '{bowler} bangs it in, and {batter} hits four.', four],
     ['a wicket hidden in plain words', '{batter} is out to a fine ball. No run.', ball()],
@@ -329,6 +330,8 @@ describe('writing for a live match', () => {
       await writer.idle();
       const [told] = JSON.parse(h.model.requests.at(-1)?.input ?? '[]');
       expect(told.event).toBe(event);
+      // Its total would count the extra run as the batter's.
+      expect(told.gaps).not.toContain('{runs}');
     }
   });
 

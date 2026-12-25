@@ -21,7 +21,7 @@ You get a list of balls. Write one lively, natural sentence for each, or two ver
 
 Facts come only from the ball:
 - Never write a name, a number or a field position yourself. Leave a gap in curly brackets instead, using only the gaps listed for that ball. Do not write "leg side" or "off side" either.
-- Each gap already has its unit: {runs} becomes "5 runs", {speed} becomes "141 km/h", {distance} becomes "88 metres".
+- Each gap already has its unit: {runs} becomes "5 runs", {speed} becomes "141 km/h", {distance} becomes "88 metres". {batter} becomes a full name, so never write "the {batter}".
 - Say what happened, using the words in "event". Do not call it a wicket, a four or a six if it was not one.
 - For a wicket, say who is out with {out}.
 - You are not told which shot was played or what kind of delivery it was. So no sweep, pull, hook, cut, drive, flick or edge, and no yorker, bouncer or swing. Say plays, works, pushes, sends, hits, finds or times it.

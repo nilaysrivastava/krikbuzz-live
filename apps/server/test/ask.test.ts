@@ -438,6 +438,8 @@ describe('with a model for unusual wording', () => {
     await h.bowl(1);
     const second = await ask(h, 'Where do things STAND?');
     expect(h.model.requests).toHaveLength(1);
+    // A fan is waiting, so a slow model gets help.
+    expect(h.model.requests[0]?.urgent).toBe(true);
     expect(second.body.asOf.seq).toBe(first.body.asOf.seq + 1);
   });
 

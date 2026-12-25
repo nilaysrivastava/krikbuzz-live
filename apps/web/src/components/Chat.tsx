@@ -1,11 +1,14 @@
-import { LoaderCircle, SendHorizontal } from 'lucide-react';
+import { EllipsisVertical, Flag, LoaderCircle, SendHorizontal, Trash2 } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ApiError, messageOf } from '@/lib/api';
 import { useChat } from '@/lib/chat';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Notice, Skeleton } from '@/ui/states';
+import type { ChatMessage } from '../../../server/src/chat/store.ts';
 
 export function Chat() {
   const { messages, outgoing, error, load, send } = useChat();
@@ -87,16 +90,22 @@ export function Chat() {
               <li
                 key={message.id}
                 className={cn(
-                  'max-w-[88%] rounded-2xl px-3.5 py-2',
-                  mine
-                    ? 'self-end rounded-tr-sm bg-team text-on-light'
-                    : 'self-start rounded-tl-sm bg-panel',
+                  'group flex max-w-[94%] items-center gap-0.5',
+                  mine ? 'flex-row-reverse self-end' : 'self-start',
                 )}
               >
-                <b className={cn('block text-sm font-semibold', !mine && 'text-mute')}>
-                  {mine ? 'You' : message.user.name}
-                </b>
-                <span className="wrap-anywhere">{message.text}</span>
+                <div
+                  className={cn(
+                    'min-w-0 rounded-2xl px-3.5 py-2',
+                    mine ? 'rounded-tr-sm bg-team text-on-light' : 'rounded-tl-sm bg-panel',
+                  )}
+                >
+                  <b className={cn('block text-sm font-semibold', !mine && 'text-mute')}>
+                    {mine ? 'You' : message.user.name}
+                  </b>
+                  <span className="wrap-anywhere">{message.text}</span>
+                </div>
+                <MessageMenu message={message} mine={mine} admin={user?.role === 'admin'} />
               </li>
             );
           })}
@@ -141,5 +150,66 @@ export function Chat() {
         </div>
       </form>
     </div>
+  );
+}
+
+/** Report somebody's message, or delete your own. An admin can delete any. */
+function MessageMenu({
+  message,
+  mine,
+  admin,
+}: {
+  message: ChatMessage;
+  mine: boolean;
+  admin: boolean;
+}) {
+  const { report, remove } = useChat();
+  const withLogin = useSession((session) => session.withLogin);
+  const attempt = (action: () => Promise<void>, done: string) =>
+    action().then(
+      () => toast.success(done),
+      (error) => toast.error(messageOf(error)),
+    );
+  const item =
+    'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 outline-none data-highlighted:bg-line';
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        aria-label={`More about the message from ${mine ? 'you' : message.user.name}`}
+        className="grid size-9 shrink-0 place-items-center rounded-full text-mute opacity-60 transition hover:bg-panel hover:opacity-100 data-[state=open]:opacity-100"
+      >
+        <EllipsisVertical aria-hidden="true" className="size-4.5" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align={mine ? 'end' : 'start'}
+          className="z-50 min-w-48 rounded-2xl bg-panel p-1.5 shadow-2xl"
+        >
+          {!mine && (
+            <DropdownMenu.Item
+              className={item}
+              onSelect={() =>
+                withLogin('to report a message', () =>
+                  attempt(
+                    () => report(message.id),
+                    'Thank you. If others report it too, it comes down for everyone.',
+                  ),
+                )
+              }
+            >
+              <Flag aria-hidden="true" className="size-4" /> Report
+            </DropdownMenu.Item>
+          )}
+          {(mine || admin) && (
+            <DropdownMenu.Item
+              className={cn(item, 'text-out')}
+              onSelect={() => void attempt(() => remove(message.id), 'Message deleted.')}
+            >
+              <Trash2 aria-hidden="true" className="size-4" /> Delete
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

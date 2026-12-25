@@ -31,6 +31,7 @@ This describes what is built today. It grows with each step.
 - **`balls`**: one row per ball, keyed by `(match_id, seq)`.
 - **`predictions`**: one row per fan per over, which starts open and ends scored or void.
 - **`chat_messages`**: only messages that passed moderation.
+- **`chat_reports`**: who reported which message. One fan counts once.
 - **`commentary`**: lines the model wrote for one ball. Cleared together with the ball.
 - **`innings_summaries`**: a headline and three highlights per innings.
 - **`finished_matches`, `player_figures`**: the final scorecard of every match, and what each player did in it. Kept for good.
@@ -235,6 +236,12 @@ The server hands out the built page, so there is no CORS to get wrong. The secur
 
 Every request has to check the user's current role in the database anyway, because a role inside a token stays valid after it is taken away. With that lookup needed, a JWT saves nothing, and a session can also be ended at once. The cost is one indexed query per signed-in request.
 
+### Looking after an account
+
+Changing a password or deleting an account asks for the password again, so an unlocked phone is not enough. Wrong ones count together with those at the login page. A new password signs out every other device in the same transaction. Deleting an account removes its predictions, messages and alerts through the database's own links.
+
+The two public test logins are shared by many people, so nobody may change them for everyone else.
+
 ### Access is declared, not coded
 
 Each route states `access: 'public' | 'user' | 'admin'`, and one hook enforces it. A route that leaves it out stops the server from starting.
@@ -275,6 +282,8 @@ Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the media
 
 - **The match cannot pause.** The brief asks for a ball at least every 3 seconds, so there is no break between overs or innings.
 - **Balls are kept for 1 hour, and chat for 7 days.** The demo produces about 34,500 balls a day. A fan who is away longer is told the replay is incomplete.
+- **Three reports take a message down** with nobody looking at it first. A group of three could misuse that, but a message that offends three people is worse if it stays for hours. Removed messages are not kept.
+- **A forgotten password cannot be reset.** That needs a service that sends email, and the brief does not ask for one.
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
 - **If Redis is down, the general request limit is off.** The alternative is refusing every fan. Limits on chat, sign-ups and wrong passwords carry on, counted by each copy for itself.
 - **The admin login is public,** so that judges can use it. All it can do is start a match and choose the next ball. It cannot stop the demo, read anything private or change anyone's role.

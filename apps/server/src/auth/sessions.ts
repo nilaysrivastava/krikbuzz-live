@@ -12,7 +12,7 @@ export interface User {
 const SESSION_DAYS = 14;
 const TOKEN_SHAPE = /^kb_[A-Za-z0-9_-]{43}$/;
 
-const digest = (token: string): Buffer => createHash('sha256').update(token).digest();
+export const digest = (token: string): Buffer => createHash('sha256').update(token).digest();
 
 /** Starts a session. The token is returned once and only its hash is stored. */
 export async function createSession(sql: Queryable, userId: string): Promise<string> {

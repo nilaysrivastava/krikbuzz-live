@@ -20,6 +20,7 @@ import { Feed } from './components/Feed';
 import { Header } from './components/Header';
 import { Leaderboard } from './components/Leaderboard';
 import { LoginDialog } from './components/LoginDialog';
+import { NotStarted } from './components/NotStarted';
 import { OfflineNotice } from './components/OfflineNotice';
 import { OverStrip } from './components/OverStrip';
 import { Predict } from './components/Predict';
@@ -53,7 +54,9 @@ const PAGES: readonly { id: Tab }[] = [...TABS, ...MATCH_PAGES];
 
 /** Phones show one tab at a time. Large screens show everything at once. */
 export function App() {
-  const { load, error, view } = useLive();
+  const { load, error, view, info } = useLive();
+  /** Nothing has been bowled in this match yet. */
+  const waiting = !view && info?.run === 0;
   const restore = useSession((session) => session.restore);
   const [tab, setTab] = useTab();
   const behind = useBehindOpen();
@@ -86,7 +89,8 @@ export function App() {
           />
         )}
         {/* With nothing to show, the message above stands alone. */}
-        {(view || !error) && (
+        {waiting && <NotStarted title={info.title} overs={info.oversPerInnings} />}
+        {(view || !error) && !waiting && (
           <>
             <div className="lg:order-2">
               <Panel on={['live']} tab={tab} label="Win chance" className="empty:hidden">

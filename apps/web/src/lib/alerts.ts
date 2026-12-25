@@ -2,8 +2,9 @@ import { toast } from 'sonner';
 import { create } from 'zustand';
 import { api, messageOf } from './api.ts';
 import { useSession } from './session.ts';
+import { MATCH_ID, MATCH_PATH } from './which.ts';
 
-const RUN_KEY = 'krikbuzz.alerts';
+const RUN_KEY = MATCH_ID === 'demo' ? 'krikbuzz.alerts' : `krikbuzz.alerts.${MATCH_ID}`;
 
 interface AlertStore {
   /** Alerts are for one match. This is the one they were turned on for. */
@@ -25,11 +26,11 @@ export const useAlerts = create<AlertStore>()((set) => ({
     useSession.getState().withLogin('to get wicket alerts', async () => {
       set({ busy: true });
       try {
-        const { publicKey } = await api<{ publicKey: string }>('GET', '/matches/demo/alerts');
+        const { publicKey } = await api<{ publicKey: string }>('GET', `${MATCH_PATH}/alerts`);
         const device = await subscribe(publicKey);
         const { alerts } = await api<{ alerts: { run: number } }>(
           'POST',
-          '/matches/demo/alerts',
+          `${MATCH_PATH}/alerts`,
           device,
         );
         set({ run: alerts.run });
@@ -53,7 +54,7 @@ export const useAlerts = create<AlertStore>()((set) => ({
     const device = await worker.pushManager.getSubscription();
     if (!device) return;
     // Cancelling it here is enough: the push service then tells our server that the device has gone.
-    void api('DELETE', '/matches/demo/alerts', { endpoint: device.endpoint }).catch(() => {});
+    void api('DELETE', `${MATCH_PATH}/alerts`, { endpoint: device.endpoint }).catch(() => {});
     await device.unsubscribe();
   },
 }));

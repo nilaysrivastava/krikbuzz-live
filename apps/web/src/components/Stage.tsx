@@ -15,6 +15,7 @@ import { Moment } from './Moment';
 export function Stage({ compact }: { compact: boolean }) {
   const view = useLive((live) => live.view);
   const error = useLive((live) => live.error);
+  const begun = useLive((live) => live.info?.run !== 0);
   return (
     <section aria-label="Score" className="relative overflow-hidden bg-deep lg:col-span-3">
       <Ground
@@ -35,7 +36,7 @@ export function Stage({ compact }: { compact: boolean }) {
         <Moment />
       </div>
       <Floating />
-      {view ? <Score view={view} compact={compact} /> : !error && <ScoreLoading />}
+      {view ? <Score view={view} compact={compact} /> : !error && begun && <ScoreLoading />}
     </section>
   );
 }

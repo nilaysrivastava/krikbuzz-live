@@ -7,6 +7,7 @@ import { registerAlertRoutes } from './alerts/routes.ts';
 import { registerAskRoute } from './ask/routes.ts';
 import { registerAccessControl } from './auth/access.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
+import { registerChatReportRoutes } from './chat/reports.ts';
 import { registerChatRoutes } from './chat/routes.ts';
 import type { Config } from './config.ts';
 import type { Sql } from './db/client.ts';
@@ -88,10 +89,12 @@ export async function buildApp(parts: Parts): Promise<FastifyInstance> {
       .send({ ready, lastSeq: demo?.lastSeq, ageMs, now: Date.now() });
   });
 
-  registerAuthRoutes(app, sql, redis);
+  const shared = [config.ADMIN_EMAIL, config.FAN_EMAIL].flatMap((email) => email ?? []);
+  registerAuthRoutes(app, sql, redis, new Set(shared.map((email) => email.toLowerCase())));
   registerMatchRoutes(app, sql, crowd);
   registerPredictionRoutes(app, sql);
   registerChatRoutes(app, sql, bus, redis, ai);
+  registerChatReportRoutes(app, sql, bus);
   registerAskRoute(app, sql, ai, redis);
   registerSummaryRoute(app, sql);
   registerResultRoutes(app, sql);

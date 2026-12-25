@@ -32,7 +32,9 @@ Then open `http://localhost:3000`. To work on the page itself, also run `npm run
 | Admin | `admin@krikbuzz.test` | `admin-demo-2026` |
 | Fan   | `fan@krikbuzz.test`   | `fan-demo-2026`   |
 
-The admin login is public so that judges can use it. Open the menu under the admin's name to make the next ball a six, a four or a wicket. It cannot stop the demo.
+The admin login is public so that judges can use it. Open the menu under the admin's name to make the next ball a six, a four or a wicket. It cannot stop the demo. The admin can also start the second match: tap **Krikbuzz Live** at the top to see all matches.
+
+Both logins are shared, so their passwords cannot be changed and the accounts cannot be deleted. Sign up to try that.
 
 ## Settings
 
@@ -80,33 +82,38 @@ Every AI feature has two layers: a version that always works without waiting for
 
 ## API
 
-| Endpoint                                 | Who       | Notes                                                                             |
-| ---------------------------------------- | --------- | --------------------------------------------------------------------------------- |
-| `GET /api/health`                        | Anyone    | `{ "status": "ok" }`                                                              |
-| `GET /api/ready`                         | Anyone    | 503 if the database is down or the demo has stalled                               |
-| `POST /api/auth/signup`                  | Anyone    | `{ email, password, name }`                                                       |
-| `POST /api/auth/login`                   | Anyone    | `{ email, password }`                                                             |
-| `GET /api/auth/me`                       | Signed in | The current user                                                                  |
-| `POST /api/auth/logout`                  | Signed in | Ends this session                                                                 |
-| `GET /api/matches`                       | Anyone    | All matches with scores                                                           |
-| `GET /api/matches/:id`                   | Anyone    | Full scorecard                                                                    |
-| `GET /api/matches/:id/balls?since=<seq>` | Anyone    | Every ball after `seq`                                                            |
-| `POST /api/matches/:id/predictions`      | Signed in | `{ innings, over, bucket }`, where bucket is `0-5`, `6-10` or `11+`               |
-| `GET /api/matches/:id/predictions`       | Signed in | Your own predictions and points                                                   |
-| `GET /api/matches/:id/leaderboard`       | Anyone    | All-time by default. `?scope=match` for the current match only                    |
-| `POST /api/matches/:id/ask`              | Anyone    | `{ question }`. Returns `{ answer, answered }`. `answered` is false for a refusal |
-| `GET /api/matches/:id/summaries`         | Anyone    | The last few innings, newest first, each with 3 highlights                        |
-| `GET /api/matches/:id/results`           | Anyone    | Finished matches, newest first. `?before=<run>` for older ones                    |
-| `GET /api/matches/:id/results/:run`      | Anyone    | The full scorecard of a finished match                                            |
-| `GET /api/matches/:id/season`            | Anyone    | Matches won by each side, and the season's records                                |
-| `POST /api/matches/:id/reactions`        | Anyone    | `{ counts: { clap: 3 } }`. Also `fire`, `wow`, `heart` and `sad`                  |
-| `GET /api/status`                        | Anyone    | The servers running, the feed, AI use and refused lines                           |
-| `POST /api/matches/:id/chat`             | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds                 |
-| `GET /api/matches/:id/chat`              | Anyone    | The latest 50 messages. `?before=<id>` for older ones                             |
-| `GET /api/matches/:id/alerts`            | Anyone    | The public key a browser needs to accept our push alerts                          |
-| `POST /api/matches/:id/alerts`           | Signed in | Wicket alerts for this device, until the match ends                               |
-| `DELETE /api/matches/:id/alerts`         | Signed in | `{ endpoint }`. Stops alerts on that device                                       |
-| `POST /api/matches/:id/simulate`         | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball                  |
+| Endpoint                                       | Who       | Notes                                                                             |
+| ---------------------------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `GET /api/health`                              | Anyone    | `{ "status": "ok" }`                                                              |
+| `GET /api/ready`                               | Anyone    | 503 if the database is down or the demo has stalled                               |
+| `POST /api/auth/signup`                        | Anyone    | `{ email, password, name }`                                                       |
+| `POST /api/auth/login`                         | Anyone    | `{ email, password }`                                                             |
+| `GET /api/auth/me`                             | Signed in | The current user                                                                  |
+| `POST /api/auth/logout`                        | Signed in | Ends this session                                                                 |
+| `POST /api/auth/password`                      | Signed in | `{ current, next }`. Signs out every other device                                 |
+| `POST /api/auth/logout-everywhere`             | Signed in | Ends all sessions                                                                 |
+| `DELETE /api/auth/me`                          | Signed in | `{ password }`. Deletes the account and everything in it                          |
+| `GET /api/matches`                             | Anyone    | All matches with scores                                                           |
+| `GET /api/matches/:id`                         | Anyone    | Full scorecard                                                                    |
+| `GET /api/matches/:id/balls?since=<seq>`       | Anyone    | Every ball after `seq`                                                            |
+| `POST /api/matches/:id/predictions`            | Signed in | `{ innings, over, bucket }`, where bucket is `0-5`, `6-10` or `11+`               |
+| `GET /api/matches/:id/predictions`             | Signed in | Your own predictions and points                                                   |
+| `GET /api/matches/:id/leaderboard`             | Anyone    | All-time by default. `?scope=match` for the current match only                    |
+| `POST /api/matches/:id/ask`                    | Anyone    | `{ question }`. Returns `{ answer, answered }`. `answered` is false for a refusal |
+| `GET /api/matches/:id/summaries`               | Anyone    | The last few innings, newest first, each with 3 highlights                        |
+| `GET /api/matches/:id/results`                 | Anyone    | Finished matches, newest first. `?before=<run>` for older ones                    |
+| `GET /api/matches/:id/results/:run`            | Anyone    | The full scorecard of a finished match                                            |
+| `GET /api/matches/:id/season`                  | Anyone    | Matches won by each side, and the season's records                                |
+| `POST /api/matches/:id/reactions`              | Anyone    | `{ counts: { clap: 3 } }`. Also `fire`, `wow`, `heart` and `sad`                  |
+| `GET /api/status`                              | Anyone    | The servers running, the feed, AI use and refused lines                           |
+| `POST /api/matches/:id/chat`                   | Signed in | `{ text }`. 422 if it breaks the rules, 429 after 5 in 10 seconds                 |
+| `POST /api/matches/:id/chat/:messageId/report` | Signed in | After three different fans report it, a message is taken down                     |
+| `DELETE /api/matches/:id/chat/:messageId`      | Signed in | Your own message, or any if you are the admin                                     |
+| `GET /api/matches/:id/chat`                    | Anyone    | The latest 50 messages. `?before=<id>` for older ones                             |
+| `GET /api/matches/:id/alerts`                  | Anyone    | The public key a browser needs to accept our push alerts                          |
+| `POST /api/matches/:id/alerts`                 | Signed in | Wicket alerts for this device, until the match ends                               |
+| `DELETE /api/matches/:id/alerts`               | Signed in | `{ endpoint }`. Stops alerts on that device                                       |
+| `POST /api/matches/:id/simulate`               | Admin     | Starts a match. Optional `{ "next": "six" }` picks the next ball                  |
 
 ## Live feed
 
@@ -191,5 +198,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Wrote the bank of commentary lines, the season page and the win chance forecast                     |
 | 25 Dec       | Wrote the match story charts and the replay player, and measured recovery from lost packets         |
 | 25 Dec       | Wrote reactions, crowd sound, radio, the Hindi lines, the bot and the behind-the-scenes page        |
+| 25 Dec       | Wrote the share card, account settings, chat reports and the page for a second match                |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

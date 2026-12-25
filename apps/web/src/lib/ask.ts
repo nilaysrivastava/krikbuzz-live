@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api, messageOf } from './api.ts';
+import { MATCH_PATH } from './which.ts';
 
 export interface Exchange {
   id: number;
@@ -35,7 +36,7 @@ export const useAsk = create<AskStore>()((set, get) => {
   async function send(id: number, question: string): Promise<Reply | null> {
     change(id, { reply: null, error: null });
     try {
-      const reply = await api<Reply>('POST', '/matches/demo/ask', { question });
+      const reply = await api<Reply>('POST', `${MATCH_PATH}/ask`, { question });
       change(id, { reply });
       return reply;
     } catch (error) {

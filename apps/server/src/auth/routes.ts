@@ -6,6 +6,7 @@ import type { Sql } from '../db/client.ts';
 import { AppError, unauthorized } from '../errors.ts';
 import { SlidingWindow } from '../limits.ts';
 import { bearerToken, currentUser } from './access.ts';
+import { registerAccountRoutes } from './account.ts';
 import { GuessLimit } from './guesses.ts';
 import { checkPassword, hashPassword } from './passwords.ts';
 import { createSession, endSession, type User } from './sessions.ts';
@@ -28,8 +29,14 @@ const loginBody = z.object({ email, password: z.string().min(1).max(128) });
 const PER_IP = { max: 300, timeWindow: '1 minute' };
 const SIGNUPS_PER_HOUR = 1_000;
 
-export function registerAuthRoutes(app: FastifyInstance, sql: Sql, redis: Redis | null): void {
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  sql: Sql,
+  redis: Redis | null,
+  shared: ReadonlySet<string>,
+): void {
   const guesses = new GuessLimit(redis, app.log);
+  registerAccountRoutes(app, sql, { guesses, newPassword, shared });
   const signups = new SlidingWindow({
     redis,
     log: app.log,

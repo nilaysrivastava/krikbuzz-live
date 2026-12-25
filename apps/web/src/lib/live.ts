@@ -9,8 +9,8 @@ import { api, messageOf } from './api.ts';
 import { type ConnectionStatus, LiveConnection } from './connection.ts';
 import { addBall, type Ball, type MatchView } from './match.ts';
 import { readSavedMatch, saveMatch } from './saved.ts';
+import { MATCH_ID, MATCH_PATH } from './which.ts';
 
-const MATCH_ID = 'demo';
 /** How long to wait for the server before showing the match saved on this device. */
 const PATIENCE_MS = 2_500;
 /** After this long away, start the current match afresh instead of replaying everything since. */
@@ -18,6 +18,7 @@ const LONG_AWAY_MS = 5 * 60_000;
 
 interface MatchInfo {
   run: number;
+  status: 'scheduled' | 'live' | 'completed';
   title: string;
   venue: string;
   oversPerInnings: number;
@@ -63,7 +64,7 @@ export const useLive = create<LiveStore>()((set, get) => ({
     const saved = get().view ? null : readSavedMatch();
     const slow = setTimeout(async () => startFrom(await saved), PATIENCE_MS);
     try {
-      const { match } = await api<{ match: MatchInfo }>('GET', `/matches/${MATCH_ID}`);
+      const { match } = await api<{ match: MatchInfo }>('GET', MATCH_PATH);
       set({ info: match });
       // A saved match that is still being played saves downloading its earlier balls again.
       const view = await saved;
@@ -185,6 +186,8 @@ function onBall(ball: Ball): void {
 const connection = new LiveConnection({
   matchId: MATCH_ID,
   since: resumeFrom,
+  // The demo never stops. Any other match can be over, or not have begun.
+  expectsBalls: () => MATCH_ID === 'demo' || latest?.state.status === 'live',
   onStatus: (status) => useLive.setState({ status }),
   onMessage: (message) => {
     switch (message.type) {

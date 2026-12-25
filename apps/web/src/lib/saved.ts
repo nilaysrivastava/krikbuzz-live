@@ -1,4 +1,5 @@
 import { addBall, type Ball, type MatchView } from './match.ts';
+import { MATCH_ID } from './which.ts';
 
 /**
  * The last match seen, kept on the device so that the scorecard opens without a connection.
@@ -7,7 +8,8 @@ import { addBall, type Ball, type MatchView } from './match.ts';
  * anything is missing or damaged, there is no saved match rather than a wrong one.
  */
 const CACHE = 'match';
-const KEY = '/saved-match';
+/** Each match has its own place. The demo's name is the one it always had. */
+const KEY = MATCH_ID === 'demo' ? '/saved-match' : `/saved-match/${MATCH_ID}`;
 const SAVE_EVERY_MS = 10_000;
 
 export interface SavedMatch {

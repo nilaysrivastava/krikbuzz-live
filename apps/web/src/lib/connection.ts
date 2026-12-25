@@ -4,6 +4,8 @@ interface Options {
   matchId: string;
   /** The last seq we have, or 0 to start from the first ball of the match. */
   since: () => number;
+  /** Whether balls should be coming. If not, silence is not a sign of a dead connection. */
+  expectsBalls: () => boolean;
   // biome-ignore lint/suspicious/noExplicitAny: parsed JSON, checked by its `type`
   onMessage: (message: any) => void;
   onStatus: (status: ConnectionStatus) => void;
@@ -37,7 +39,8 @@ export class LiveConnection {
     this.stopped = false;
     this.watch = setInterval(() => {
       const open = this.socket?.readyState === WebSocket.OPEN;
-      if (open && Date.now() - this.lastHeard > SILENCE_MS) this.reconnect();
+      const silent = Date.now() - this.lastHeard > SILENCE_MS;
+      if (open && silent && this.options.expectsBalls()) this.reconnect();
     }, 2_000);
     window.addEventListener('online', this.now);
     window.addEventListener('offline', this.lost);

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { InningsSummary } from '../../../server/src/summary/store.ts';
 import { api } from './api.ts';
 import { onLive, onReturn } from './live.ts';
+import { MATCH_PATH } from './which.ts';
 
 export type { InningsSummary };
 
@@ -23,7 +24,7 @@ export const useSummary = create<SummaryStore>()((set, get) => ({
     try {
       const { summaries } = await api<{ summaries: InningsSummary[] }>(
         'GET',
-        '/matches/demo/summaries',
+        `${MATCH_PATH}/summaries`,
       );
       const [newest] = summaries;
       if (newest && asNew(newest, get().latest)) set({ latest: newest });

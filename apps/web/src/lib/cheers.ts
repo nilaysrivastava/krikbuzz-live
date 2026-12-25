@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Reaction, ReactionCounts } from '../../../server/src/reactions/routes.ts';
 import { api } from './api.ts';
 import { onLive } from './live.ts';
+import { MATCH_PATH } from './which.ts';
 
 export type { Reaction };
 
@@ -65,7 +66,7 @@ function send(): void {
     ours[kind] = (ours[kind] ?? 0) + count;
   }
   // A lost clap is not worth an error message.
-  void api('POST', '/matches/demo/reactions', { counts }).catch(() => {});
+  void api('POST', `${MATCH_PATH}/reactions`, { counts }).catch(() => {});
 }
 
 onLive('reactions', ({ counts }) => {

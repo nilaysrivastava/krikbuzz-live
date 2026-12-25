@@ -4,6 +4,7 @@ import type { PredictionRow, Standing } from '../../../server/src/predictions/st
 import { api, messageOf } from './api.ts';
 import { onLive, onReturn } from './live.ts';
 import { useSession } from './session.ts';
+import { MATCH_PATH } from './which.ts';
 
 export type Scope = 'all' | 'match';
 
@@ -33,7 +34,7 @@ export const usePredictions = create<PredictionStore>()((set, get) => ({
     const before = get().mine;
     const { predictions } = await api<{ predictions: PredictionRow[] }>(
       'GET',
-      '/matches/demo/predictions',
+      `${MATCH_PATH}/predictions`,
     );
     const settled = predictions.find(
       (now) =>
@@ -46,7 +47,7 @@ export const usePredictions = create<PredictionStore>()((set, get) => ({
     try {
       const { leaderboard } = await api<{ leaderboard: Standing[] }>(
         'GET',
-        `/matches/demo/leaderboard?scope=${scope}`,
+        `${MATCH_PATH}/leaderboard?scope=${scope}`,
       );
       if (get().scope === scope) set({ board: leaderboard });
     } catch (error) {
@@ -56,7 +57,7 @@ export const usePredictions = create<PredictionStore>()((set, get) => ({
   predict: async (guess) => {
     const { prediction } = await api<{ prediction: PredictionRow }>(
       'POST',
-      '/matches/demo/predictions',
+      `${MATCH_PATH}/predictions`,
       guess,
     );
     set({ mine: [prediction, ...get().mine], settled: null });

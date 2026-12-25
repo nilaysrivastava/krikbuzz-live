@@ -14,6 +14,86 @@ const signup = (body: object) => h.call('POST', '/api/auth/signup', { body });
 const login = (body: object) => h.call('POST', '/api/auth/login', { body });
 const me = (token: string) => h.call('GET', '/api/auth/me', { token });
 
+describe('looking after your own account', () => {
+  async function newAccount() {
+    const fan = newFan();
+    const { token, user } = (await signup(fan)).body;
+    return { ...fan, token, id: user.id };
+  }
+  const change = (token: string, current: string, next: string) =>
+    h.call('POST', '/api/auth/password', { token, body: { current, next } });
+  const remove = (token: string, password: string) =>
+    h.call('DELETE', '/api/auth/me', { token, body: { password } });
+
+  test('a new password replaces the old one, and signs out everyone else', async () => {
+    const fan = await newAccount();
+    const elsewhere = (await login(fan)).body.token;
+    expect((await change(fan.token, fan.password, 'a-better-password')).status).toBe(204);
+    expect((await me(fan.token)).status).toBe(200);
+    expect((await me(elsewhere)).status).toBe(401);
+    expect((await login(fan)).status).toBe(401);
+    expect((await login({ ...fan, password: 'a-better-password' })).status).toBe(200);
+  });
+
+  test('needs the current password, and a good enough new one', async () => {
+    const fan = await newAccount();
+    expect((await change(fan.token, 'not-my-password', 'a-better-password')).status).toBe(403);
+    expect((await change(fan.token, fan.password, 'short')).status).toBe(400);
+    expect((await login(fan)).status).toBe(200);
+    expect((await h.call('POST', '/api/auth/password', { body: {} })).status).toBe(401);
+  });
+
+  test('guessing here is limited too, together with the login page', async () => {
+    const fan = await newAccount();
+    const tries = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => change(fan.token, `guess-${i}`, 'a-better-password')),
+    );
+    // Two passwords are checked at a time, so one more than ten can already be on its way.
+    const wrong = tries.filter(({ status }) => status === 403).length;
+    expect([10, 11]).toContain(wrong);
+    expect((await login(fan)).status).toBe(429);
+  });
+
+  test('signing out everywhere ends every session', async () => {
+    const fan = await newAccount();
+    const elsewhere = (await login(fan)).body.token;
+    const { status } = await h.call('POST', '/api/auth/logout-everywhere', { token: fan.token });
+    expect(status).toBe(204);
+    expect((await me(fan.token)).status).toBe(401);
+    expect((await me(elsewhere)).status).toBe(401);
+  });
+
+  test('deleting an account takes everything with it, and frees the email', async () => {
+    const fan = await newAccount();
+    await h.bowl(1);
+    const { token } = fan;
+    await h.call('POST', '/api/matches/demo/chat', { token, body: { text: 'Goodbye all' } });
+    await h.call('POST', '/api/matches/demo/predictions', {
+      token,
+      body: { innings: 1, over: 5, bucket: '0-5' },
+    });
+    expect((await remove(token, 'not-my-password')).status).toBe(403);
+    expect((await remove(token, fan.password)).status).toBe(204);
+    expect((await me(token)).status).toBe(401);
+    for (const table of ['predictions', 'chat_messages', 'sessions']) {
+      expect(await h.sql`select 1 from ${h.sql(table)} where user_id = ${fan.id}`).toHaveLength(0);
+    }
+    expect((await signup(fan)).status).toBe(201);
+  });
+
+  test('nobody can change the shared test logins for everyone else', async () => {
+    for (const who of [ADMIN, FAN]) {
+      const token = await h.login(who);
+      expect((await change(token, who.password, 'mine-now-thanks')).status).toBe(403);
+      expect((await remove(token, who.password)).status).toBe(403);
+      const everywhere = await h.call('POST', '/api/auth/logout-everywhere', { token });
+      expect(everywhere.status).toBe(403);
+      expect((await login(who)).status).toBe(200);
+      expect((await me(token)).status).toBe(200);
+    }
+  });
+});
+
 describe('sign up', () => {
   test('returns a working token and the user, without the password hash', async () => {
     const { status, body } = await signup(newFan());

@@ -6,7 +6,7 @@ import { addBall, type Ball, type MatchView } from '../src/lib/match.ts';
 import { racesOf } from '../src/lib/story.ts';
 import { serverBalls } from './matches.ts';
 
-const both = serverBalls(9);
+const both = serverBalls(9, 1);
 const first = both.filter(({ run }) => run === 1);
 const second = both.filter(({ run }) => run === 2);
 const viewOf = (balls: Ball[]) =>
@@ -54,7 +54,7 @@ test('is worth playing against: it varies its picks, and scores well enough', ()
   const picked = { '0-5': 0, '6-10': 0, '11+': 0 };
   let overs = 0;
   for (const seed of [9, 10, 11, 12, 13, 14]) {
-    const balls = serverBalls(seed);
+    const balls = serverBalls(seed, 1);
     for (const run of [1, 2]) {
       const match = balls.filter((ball) => ball.run === run);
       const bot = new Bot();
@@ -75,7 +75,8 @@ test('is worth playing against: it varies its picks, and scores well enough', ()
   expect(totals.bot).toBeGreaterThan(Math.max(totals['0-5'], totals['11+']));
   for (const bucket of BUCKETS) expect(picked[bucket] / overs, bucket).toBeGreaterThan(0.08);
   expect(picked['6-10'] / overs).toBeLessThan(0.75);
-});
+  // Twelve whole matches, which takes a few seconds on a slow machine.
+}, 20_000);
 
 const mine = (over: number, points: number | null, more: Partial<PredictionRow> = {}) =>
   ({

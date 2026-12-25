@@ -5,7 +5,7 @@ import type { Ball } from '../src/lib/match.ts';
 import { whatToSay } from '../src/lib/what-to-say.ts';
 import { serverBalls } from './matches.ts';
 
-const balls = [1, 2, 3, 4].flatMap((seed) => serverBalls(seed));
+const balls = [1, 2, 3, 4].flatMap((seed) => serverBalls(seed, 1));
 
 test('every ball has a line in Hindi, with nothing left in English and no empty gap', () => {
   for (const ball of balls) {

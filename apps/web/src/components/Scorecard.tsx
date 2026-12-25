@@ -2,6 +2,7 @@ import {
   formatOvers,
   howOut,
   type InningsState,
+  type MatchState,
   playerById,
   runRate,
   teamById,
@@ -15,12 +16,21 @@ import { Skeleton } from '@/ui/states';
 export function Scorecard() {
   const view = useLive((live) => live.view);
   if (!view) return <Skeleton className="h-80" />;
-  const { innings } = view.state;
   // The key opens the new innings by itself when the chase begins.
   return (
-    <Tabs.Root key={`${view.run}-${innings.length}`} defaultValue={String(innings.length)}>
+    <InningsTabs key={`${view.run}-${view.state.innings.length}`} state={view.state}>
+      <h2 className="text-lg font-extrabold">Scorecard</h2>
+    </InningsTabs>
+  );
+}
+
+/** The card of a match in progress or one long finished, with whatever heading fits beside it. */
+export function InningsTabs({ state, children }: { state: MatchState; children?: ReactNode }) {
+  const { innings } = state;
+  return (
+    <Tabs.Root defaultValue={String(innings.length)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold">Scorecard</h2>
+        {children}
         <Tabs.List aria-label="Innings" className="flex rounded-xl bg-deep p-1">
           {innings.map((side) => (
             <Tabs.Trigger
@@ -68,7 +78,7 @@ function Innings({ innings }: { innings: InningsState }) {
         {` (wides ${wide}, no-balls ${noball}, byes ${bye}, leg byes ${legbye})`}
         {waiting.length > 0 && (
           <span className="mt-2 block">
-            <b className="text-ink">Yet to bat: </b>
+            <b className="text-ink">{innings.ended ? 'Did not bat: ' : 'Yet to bat: '}</b>
             {waiting.map((id) => playerById(id).name).join(', ')}
           </span>
         )}

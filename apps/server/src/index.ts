@@ -19,6 +19,7 @@ import { acceptLiveConnections } from './live/upgrade.ts';
 import { createLogger } from './log.ts';
 import { ballView } from './matches/views.ts';
 import { finishOver } from './predictions/live.ts';
+import { keepMissedResults, keepResult } from './results/live.ts';
 import { runSimulator } from './simulator/simulator.ts';
 import { summariseInnings } from './summary/live.ts';
 
@@ -69,6 +70,7 @@ const leading = workWhileLeader({
   signal: stopping.signal,
   work: async (signal) => {
     void keepTidy(sql, log, signal);
+    void keepMissedResults(matchSql, log);
     await runSimulator(
       {
         sql: matchSql,
@@ -78,6 +80,7 @@ const leading = workWhileLeader({
         onBall: (played) => {
           bus.publish(JSON.stringify(ballView(played.ball)));
           void finishOver(matchSql, bus, log, played);
+          void keepResult(matchSql, bus, log, played);
           void sendAlerts(matchSql, push, log, played);
           void summariseInnings({ sql: matchSql, bus, log, ai }, played);
           commentary.add(played.ball);

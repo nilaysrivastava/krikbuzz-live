@@ -15,6 +15,7 @@ import { OfflineNotice } from './components/OfflineNotice';
 import { OverStrip } from './components/OverStrip';
 import { Predict } from './components/Predict';
 import { Scorecard } from './components/Scorecard';
+import { Season } from './components/Season';
 import { Stage } from './components/Stage';
 import { Summary } from './components/Summary';
 import { useLive } from './lib/live';
@@ -71,6 +72,9 @@ export function App() {
               </Panel>
               <Panel on={['card']} tab={tab} label="Scorecard">
                 <Scorecard />
+              </Panel>
+              <Panel on={['card']} tab={tab} label="Season">
+                <Season />
               </Panel>
             </div>
             <div className="lg:order-3">

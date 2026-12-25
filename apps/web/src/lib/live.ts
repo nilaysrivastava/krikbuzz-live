@@ -87,6 +87,7 @@ export type LiveEventMap = {
   over: OverResult;
   summary: InningsSummary;
   'chat-removed': { messageId: string };
+  result: { run: number };
 };
 export function onLive<K extends keyof LiveEventMap>(
   type: K,

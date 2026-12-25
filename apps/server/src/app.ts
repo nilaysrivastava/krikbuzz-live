@@ -16,6 +16,7 @@ import { type Bus, connectRedis } from './live/bus.ts';
 import type { Crowd } from './live/crowd.ts';
 import { registerMatchRoutes } from './matches/routes.ts';
 import { registerPredictionRoutes } from './predictions/routes.ts';
+import { registerResultRoutes } from './results/routes.ts';
 import { registerSummaryRoute } from './summary/routes.ts';
 import { PAGE_POLICY, PERMISSIONS, serveWebApp } from './web.ts';
 
@@ -88,6 +89,7 @@ export async function buildApp(parts: Parts): Promise<FastifyInstance> {
   registerChatRoutes(app, sql, bus, redis, ai);
   registerAskRoute(app, sql, ai, redis);
   registerSummaryRoute(app, sql);
+  registerResultRoutes(app, sql);
   registerAlertRoutes(app, sql, push);
   await serveWebApp(app, config.WEB_FOLDER);
   return app;

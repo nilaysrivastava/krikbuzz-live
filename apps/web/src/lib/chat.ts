@@ -2,15 +2,26 @@ import { create } from 'zustand';
 import type { ChatMessage } from '../../../server/src/chat/store.ts';
 import { api, messageOf } from './api.ts';
 import { onLive, onReturn } from './live.ts';
+import { useSession } from './session.ts';
 
 const KEEP = 200;
 
+/** Our own message on its way. Only we can see it, until the server has checked it. */
+export interface Outgoing {
+  key: number;
+  text: string;
+}
+
 interface ChatStore {
   messages: ChatMessage[] | null;
+  outgoing: Outgoing[];
   error: string | null;
   load: () => Promise<void>;
+  /** Throws if the message was refused. Either way it is no longer on its way. */
   send: (text: string) => Promise<void>;
 }
+
+let nextKey = 0;
 
 /** Our own message arrives twice: once as the reply, once live. Keep it once, in order. */
 function merge(have: ChatMessage[], more: ChatMessage[]): ChatMessage[] {
@@ -20,6 +31,7 @@ function merge(have: ChatMessage[], more: ChatMessage[]): ChatMessage[] {
 
 export const useChat = create<ChatStore>()((set, get) => ({
   messages: null,
+  outgoing: [],
   error: null,
   load: async () => {
     set({ error: null });
@@ -35,13 +47,32 @@ export const useChat = create<ChatStore>()((set, get) => ({
     }
   },
   send: async (text) => {
-    const { message } = await api<{ message: ChatMessage }>('POST', '/matches/demo/chat', { text });
-    set({ messages: merge(get().messages ?? [], [message]) });
+    const key = nextKey++;
+    set({ outgoing: [...get().outgoing, { key, text }] });
+    const without = () => get().outgoing.filter((one) => one.key !== key);
+    try {
+      const { message } = await api<{ message: ChatMessage }>('POST', '/matches/demo/chat', {
+        text,
+      });
+      // Both at once, so that it never shows twice or blinks.
+      set({ messages: merge(get().messages ?? [], [message]), outgoing: without() });
+    } catch (failure) {
+      set({ outgoing: without() });
+      throw failure;
+    }
   },
 }));
 
-onLive('chat', (message) => {
-  useChat.setState(({ messages }) => ({ messages: merge(messages ?? [], [message]) }));
+onLive('chat', (message: ChatMessage) => {
+  useChat.setState(({ messages, outgoing }) => {
+    // Our own can arrive here before the server's reply does. It is no longer on its way.
+    const mine = message.user.id === useSession.getState().user?.id;
+    const at = mine ? outgoing.findIndex(({ text }) => text === message.text) : -1;
+    return {
+      messages: merge(messages ?? [], [message]),
+      outgoing: outgoing.filter((_, index) => index !== at),
+    };
+  });
 });
 // Moderation can take a message down a few seconds after it appeared.
 onLive('chat-removed', ({ messageId }) => {

@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLive } from '@/lib/live';
 import type { Ball } from '@/lib/match';
@@ -5,14 +6,15 @@ import { cn } from '@/lib/utils';
 import { describe } from './symbols';
 
 /**
- * The line for one ball. It starts as the one written by code, which comes with the ball, and may
- * change once to the livelier one from the model. That one is marked, so fans know who wrote it.
+ * The line for one ball. An AI wrote all of them. It starts as one from the bank, which comes with
+ * the ball, and may change once to one the model has just written for this very ball, marked with a
+ * spark.
  */
 export function Commentary({ ball, className }: { ball: Ball; className?: string }) {
   const later = useLive((live) => live.lines[ball.seq]);
   // During a release, a page can be newer than the server and get balls with no line.
   const text = later ?? ball.commentary ?? describe(ball);
-  const byAi = later !== undefined || ball.commentaryBy === 'ai';
+  const justWritten = later !== undefined || ball.commentaryBy === 'ai';
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.p
@@ -24,9 +26,10 @@ export function Commentary({ ball, className }: { ball: Ball; className?: string
         className={cn('leading-snug', className)}
       >
         {text}
-        {byAi && (
-          <span className="ml-1.5 inline-block rounded bg-line px-1 py-px align-middle text-xs font-bold text-mute">
-            AI<span className="sr-only"> commentary</span>
+        {justWritten && (
+          <span title="Written live by AI for this ball" className="whitespace-nowrap">
+            <Sparkles aria-hidden="true" className="ml-1.5 inline size-3.5 text-team" />
+            <span className="sr-only"> Written live by AI</span>
           </span>
         )}
       </motion.p>

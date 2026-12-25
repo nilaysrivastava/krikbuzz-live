@@ -92,7 +92,10 @@ export function App() {
             <div className="lg:order-1">
               <Panel on={['live']} tab={tab} label="Ball by ball">
                 <div className="mb-1 flex min-h-11 items-center justify-between gap-3">
-                  <h2 className="text-lg font-extrabold">Ball by ball</h2>
+                  <h2 className="text-lg leading-tight font-extrabold">
+                    Ball by ball
+                    <span className="block text-sm font-normal text-mute">Commentary by AI</span>
+                  </h2>
                   <AlertButton />
                 </div>
                 <Feed />

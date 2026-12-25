@@ -1,4 +1,4 @@
-import { SendHorizontal } from 'lucide-react';
+import { LoaderCircle, SendHorizontal } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, messageOf } from '@/lib/api';
 import { useChat } from '@/lib/chat';
@@ -8,11 +8,10 @@ import { Button } from '@/ui/button';
 import { Notice, Skeleton } from '@/ui/states';
 
 export function Chat() {
-  const { messages, error, load, send } = useChat();
+  const { messages, outgoing, error, load, send } = useChat();
   const { user, withLogin } = useSession();
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
 
@@ -23,7 +22,7 @@ export function Chat() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when messages change
   useEffect(() => {
     if (atBottom.current) list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [messages]);
+  }, [messages, outgoing]);
   // Also when the box changes size: a phone opens this tab, or an error takes some of the room.
   const watchSize = useCallback((box: HTMLOListElement | null) => {
     list.current = box;
@@ -38,22 +37,20 @@ export function Chat() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     const message = text.trim();
-    if (!message || sending) return;
+    if (!message) return;
     withLogin('to join the chat', async () => {
-      setSending(true);
+      setText('');
       setProblem(null);
       atBottom.current = true;
       try {
         await send(message);
-        setText('');
       } catch (failure) {
-        // The text stays in the box, so a blocked or limited message can be changed and sent again.
+        // Back into the box, to be changed and sent again, unless the next one is being written.
+        setText((now) => now || message);
         const blocked = failure instanceof ApiError && failure.code === 'MESSAGE_BLOCKED';
         setProblem(
           blocked ? 'That breaks the chat rules. Keep it about the cricket.' : messageOf(failure),
         );
-      } finally {
-        setSending(false);
       }
     });
   }
@@ -79,7 +76,7 @@ export function Chat() {
           }}
           className="flex flex-col gap-2 overflow-y-auto overscroll-contain"
         >
-          {messages.length === 0 && (
+          {messages.length + outgoing.length === 0 && (
             <li className="m-auto max-w-56 text-center text-mute">
               Quiet in the stands. Say something to get it started.
             </li>
@@ -103,6 +100,17 @@ export function Chat() {
               </li>
             );
           })}
+          {outgoing.map(({ key, text: waiting }) => (
+            <li
+              key={key}
+              className="max-w-[88%] self-end rounded-2xl rounded-tr-sm bg-team/55 px-3.5 py-2 text-ink"
+            >
+              <span className="flex items-center gap-1.5 text-sm">
+                <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> Checking
+              </span>
+              <span className="wrap-anywhere">{waiting}</span>
+            </li>
+          ))}
         </ol>
       )}
       <form onSubmit={submit} className="grid gap-2">
@@ -127,12 +135,7 @@ export function Chat() {
             aria-invalid={problem !== null}
             className="h-12 min-w-0 flex-1 rounded-xl border-2 border-line bg-deep px-3.5 text-base placeholder:text-mute/80 focus:border-lamp focus:outline-none"
           />
-          <Button
-            type="submit"
-            aria-label="Send"
-            disabled={sending || text.trim() === ''}
-            className="h-12"
-          >
+          <Button type="submit" aria-label="Send" disabled={text.trim() === ''} className="h-12">
             <SendHorizontal aria-hidden="true" className="size-5" />
           </Button>
         </div>

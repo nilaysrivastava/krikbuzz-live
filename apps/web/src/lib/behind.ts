@@ -33,14 +33,17 @@ export const useBehind = create<BehindStore>()((set) => ({
   setClock: async () => {
     // The quickest answer is the one least held up on the way, so it gives the best estimate.
     let quickest = Number.POSITIVE_INFINITY;
+    let best = 0;
     for (let i = 0; i < 5; i++) {
       const sent = Date.now();
       const { now } = await api<{ now: number }>('GET', '/ready');
       const trip = Date.now() - sent;
       if (trip >= quickest) continue;
       quickest = trip;
-      ahead = now - (sent + trip / 2);
+      best = now - (sent + trip / 2);
     }
+    // Only now. The first answer includes setting up the connection, and would be far off.
+    ahead = best;
   },
 }));
 

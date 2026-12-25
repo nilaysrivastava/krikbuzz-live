@@ -57,7 +57,11 @@ export function CheerBar({ className }: { className?: string }) {
         <span className="max-[359px]:sr-only">Listen</span>
       </button>
       {/* biome-ignore lint/a11y/useSemanticElements: buttons that act at once, not a form fieldset */}
-      <div role="group" aria-label="React" className="flex flex-1 justify-between gap-1 lg:gap-1.5">
+      <div
+        role="group"
+        aria-label="React"
+        className="flex flex-1 justify-between gap-1 lg:flex-none lg:gap-2"
+      >
         {FACES.map(([kind, face, label]) => (
           <button
             key={kind}

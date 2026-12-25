@@ -36,7 +36,7 @@ const NOT_IN_THE_DATA =
 
 /** The data says where the ball went and how fast it was bowled, not which shot or delivery it was. */
 const SHOT_OR_DELIVERY =
-  /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|off stump|leg stump)\b/i;
+  /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|bang(s|ed)? it in|pitch(es|ed)?|off stump|leg stump)\b/i;
 
 /** Only a spinner spins it, and only the others are quick. */
 const SPIN = /\b(spin(s|ner|ning)?|spun|turn|flight(s|ed)?|toss(es|ed) it up|loops?)\b/i;
@@ -82,6 +82,10 @@ export function problemWith(line: string, ball: BallRow): string | null {
   const spinner = playerById(ball.bowlerId).bowlingStyle === 'spin';
   if ((spinner ? PACE : SPIN).test(line)) return 'gives the bowler the wrong style';
   if (UNIT_TWICE.test(line)) return 'says a unit twice';
+  // One of those runs is the penalty, so "hits it for {runs}" would give the batter too many.
+  if (ball.extraType === 'noball' && /\{runs\}(?! in all)/.test(line)) {
+    return 'gives the batter the extra run';
+  }
   if (/^\{speed\}/.test(line)) return 'starts with the speed';
   if (ball.wicketKind && !line.includes('{out}')) return 'does not say who is out';
   const true_ = truths(ball);

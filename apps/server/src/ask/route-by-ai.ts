@@ -52,6 +52,7 @@ export async function routeByAi(
     schema: reply,
     maxTokens: 200,
     timeoutMs: 5_000,
+    urgent: true,
   });
   if (!sorted) return null; // Not remembered: the model may be back next time.
 

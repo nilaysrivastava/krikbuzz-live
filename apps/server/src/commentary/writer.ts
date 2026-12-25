@@ -8,7 +8,7 @@ import type { Bus } from '../live/bus.ts';
 import type { Crowd } from '../live/crowd.ts';
 import type { BallRow } from '../matches/store.ts';
 import { problemWith } from './check.ts';
-import { fill, gapsFor, kindOf, openLineFor } from './lines.ts';
+import { fill, gapsFor, kindOf, LINES, openLineFor } from './lines.ts';
 
 /** If the model takes longer than a ball, the balls that pile up are written together. */
 const AT_ONCE = 4;
@@ -42,16 +42,18 @@ const reply = z.object({
   lines: z.array(z.object({ id: z.number().int(), line: z.string().max(300) })).max(AT_ONCE),
 });
 
+const OFF_THE_BAT = ['no run', 'single', 'two runs', 'three runs', 'four', 'five', 'six'] as const;
+
 /** What happened, in the words a commentator would use. */
 function eventOf(ball: BallRow): string {
   const kind = kindOf(ball);
   if (kind === 'caughtAndBowled') return 'caught and bowled';
   if (ball.wicketKind) return ball.wicketKind === 'runout' ? 'run out' : ball.wicketKind;
-  if (kind === 'noballRuns') return 'no-ball, and the batter hit it for runs';
+  if (kind === 'noballRuns') return `no-ball, and ${OFF_THE_BAT[ball.runsBat]} off the bat`;
   if (ball.extraType === 'noball') return 'no-ball';
   if (ball.extraType === 'legbye') return 'leg bye';
   if (ball.extraType) return ball.extraType;
-  return ['no run', 'single', 'two runs', 'three runs', 'four', 'five', 'six'][ball.runsBat] ?? '';
+  return OFF_THE_BAT[ball.runsBat] ?? '';
 }
 
 /** Offered the speed of every ball, the model reads out every one. */
@@ -59,6 +61,7 @@ const worthTiming = ({ speedKph, seq }: BallRow) => speedKph >= 145 || seq % 5 =
 
 /** What the model is told about a ball: its own data and nothing else. */
 function describe(ball: BallRow, index: number) {
+  const noball = ball.extraType === 'noball';
   return {
     id: index + 1,
     event: eventOf(ball),
@@ -66,9 +69,10 @@ function describe(ball: BallRow, index: number) {
     bowling: playerById(ball.bowlerId).bowlingStyle,
     gaps: Object.keys(gapsFor(ball))
       .filter((gap) => gap !== 'speed' || worthTiming(ball))
+      .filter((gap) => gap !== 'runs' || !noball)
       .map((gap) => `{${gap}}`),
     // With its gaps open, so that it shows how to leave them.
-    example: openLineFor(ball),
+    example: noball ? LINES.noball[0] : openLineFor(ball),
   };
 }
 

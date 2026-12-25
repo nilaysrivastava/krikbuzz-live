@@ -1,17 +1,15 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { type Model, ModelError, type ModelReply, type ModelRequest } from './model.ts';
 
-/** Google's small, quick model. Made for many short requests, and on the free tier. */
-const NAME = 'gemini-3.5-flash-lite';
+/** Google's small, quick models. Made for many short requests, and on the free tier. */
+const PRICES = {
+  'gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
+  'gemini-3.1-flash-lite': { input: 0.25, output: 1.5 },
+};
 const GOOGLE = 'https://generativelanguage.googleapis.com';
 
 /** The model may think a little before it writes, and that counts towards the length of its reply. */
 const ROOM_TO_THINK = 200;
-
-/** Google is short of room for a moment. The next try usually gets through. */
-const OVERLOADED = 503;
-const RETRY_AFTER_MS = 300;
 
 /** Google would not read the text, or would not repeat it, because of what it says. */
 const HARMFUL = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST']);
@@ -63,38 +61,31 @@ const failure = z.object({
 });
 
 /** Everything that is particular to Google. No other file knows which model we use. */
-export function gemini(apiKey: string, address = GOOGLE): Model {
+export function gemini(apiKey: string, name: keyof typeof PRICES, address = GOOGLE): Model {
   return {
-    name: NAME,
-    price: { input: 0.3, output: 2.5 },
+    name,
+    price: PRICES[name],
 
     async generate(request: ModelRequest): Promise<ModelReply> {
       const { instructions, input, maxTokens, signal } = request;
       const { $schema: _, ...schema } = request.schema;
-      const send = () =>
-        fetch(`${address}/v1beta/models/${NAME}:generateContent`, {
-          method: 'POST',
-          // In a header, because addresses end up in logs.
-          headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: instructions }] },
-            contents: [{ role: 'user', parts: [{ text: input }] }],
-            generationConfig: {
-              maxOutputTokens: maxTokens + ROOM_TO_THINK,
-              thinkingConfig: { thinkingLevel: 'MINIMAL' },
-              responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
-            },
-            store: false,
-          }),
-          redirect: 'error',
-          signal,
-        });
-      let response = await send();
-      if (response.status === OVERLOADED) {
-        await response.body?.cancel();
-        await wait(RETRY_AFTER_MS, null, { signal });
-        response = await send();
-      }
+      const response = await fetch(`${address}/v1beta/models/${name}:generateContent`, {
+        method: 'POST',
+        // In a header, because addresses end up in logs.
+        headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: [{ role: 'user', parts: [{ text: input }] }],
+          generationConfig: {
+            maxOutputTokens: maxTokens + ROOM_TO_THINK,
+            thinkingConfig: { thinkingLevel: 'MINIMAL' },
+            responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
+          },
+          store: false,
+        }),
+        redirect: 'error',
+        signal,
+      });
       if (!response.ok) throw await whyNot(response, apiKey);
 
       const { candidates, promptFeedback, usageMetadata } = success.parse(await response.json());

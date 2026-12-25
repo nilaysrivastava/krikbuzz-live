@@ -123,12 +123,13 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 - A chat message waits up to 2.5 seconds for a verdict, which usually takes one or two. If abuse is found later than that, the message is taken down.
 - Only a fan's first two messages in ten seconds wait that long. The others wait one second. Otherwise six slow messages in a row would outlast the ten seconds of the rate limit and never reach it.
 - The rules' "no" is final. The model can block more messages, never allow more.
-- If Google is overloaded, we try once more. After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
+- There are two models. The second is asked when the first fails, or when a fan has waited 0.9 seconds for it. The first good answer wins.
+- After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
 - If the provider refuses to read a chat message because of what it says, that counts as abuse. A refusal is not a failure, so nobody can switch the model off by sending vile messages.
 
 ### One file knows which model we use
 
-`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
+`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests, with 3.1 Flash-Lite as its backup. Google counts its limits for each model apart, so the backup also helps when the first has no calls left. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
 
 Fans' words are sent as data, apart from our instructions. No name, email or id goes with them, because on the free tier Google may read what we send and learn from it. The page tells fans that Google's AI may see what they write.
 

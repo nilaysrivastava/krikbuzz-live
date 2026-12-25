@@ -18,6 +18,8 @@ export interface ModelRequest {
   /** The shape the reply must have, as JSON Schema. */
   schema: Record<string, unknown>;
   maxTokens: number;
+  /** Whether a fan is waiting for the reply. */
+  urgent: boolean;
   signal: AbortSignal;
 }
 

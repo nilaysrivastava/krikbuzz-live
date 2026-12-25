@@ -407,7 +407,10 @@ test('only one server leads, and another takes over when it stops', async () => 
 
   // Losing the database connection also ends a term, because Postgres frees the lock.
   await h.sql`
-    select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted`;
+    select pg_terminate_backend(pid) from pg_locks
+    where locktype = 'advisory' and granted
+      -- Other test files run at the same time, each in a database of its own.
+      and database = (select oid from pg_database where datname = current_database())`;
   await h.sql`select pg_sleep(1)`;
   expect(events.slice(3)).toEqual(['b ends', 'b starts']);
   await second.end();

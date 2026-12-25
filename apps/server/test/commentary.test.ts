@@ -42,6 +42,7 @@ const ball = (over: Partial<BallRow> = {}): BallRow => ({
   ...over,
 });
 const four = ball({ runsBat: 4, shotDistance: 70 });
+const noball = ball({ extraType: 'noball', extraRuns: 1, runsBat: 4, isLegal: false });
 const wides = ball({ extraType: 'wide', extraRuns: 5, isLegal: false });
 const caught = ball({ wicketKind: 'caught', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
 
@@ -131,6 +132,8 @@ describe('checking what the model wrote', () => {
     ['spin from a fast bowler', '{bowler} flights it, and {batter} hits four.', four],
     ['pace from a spinner', 'Too much heat for {batter}. No run.', ball({ bowlerId: spinner })],
     ['a unit said twice', 'Wide from {bowler}, and it costs {runs} runs.', wides],
+    ['the extra run given to the batter', 'No-ball, and {batter} hits it for {runs}.', noball],
+    ['a length it was not told about', '{bowler} bangs it in, and {batter} hits four.', four],
     ['a wicket hidden in plain words', '{batter} is out to a fine ball. No run.', ball()],
     ['a total the bat did not need', '{batter} hits a four, for {runs}.', four],
     ['the speed as the first word', '{speed} from {bowler}, and it still goes for four.', four],
@@ -316,6 +319,7 @@ describe('writing for a live match', () => {
       ['six', { runsBat: 6 }],
       ['leg bye', { extraType: 'legbye', extraRuns: 1 }],
       ['no-ball', { extraType: 'noball', extraRuns: 1 }],
+      ['no-ball, and four off the bat', { extraType: 'noball', extraRuns: 1, runsBat: 4 }],
       ['run out', { wicketKind: 'runout', fielderId: 'tuskers-3', ...out }],
       ['caught', { wicketKind: 'caught', fielderId: 'tuskers-3', ...out }],
       ['caught and bowled', { wicketKind: 'caught', fielderId: 'tuskers-10', ...out }],

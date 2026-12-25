@@ -44,6 +44,7 @@ async function judge(ai: Ai, text: string): Promise<Opinion> {
     schema: reply,
     maxTokens: 40,
     timeoutMs: 8_000,
+    urgent: true,
     // Some messages are too vile for the provider to read. They must not be the ones we let through.
     ifRefused: { abuse: true },
   });

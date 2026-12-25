@@ -36,6 +36,8 @@ export interface Job<T> {
   schema: z.ZodType<T>;
   maxTokens: number;
   timeoutMs: number;
+  /** Whether a fan is waiting for the reply. */
+  urgent?: boolean;
   /** The answer to assume if the provider will not even handle the text. Otherwise null. */
   ifRefused?: T;
 }
@@ -89,7 +91,7 @@ export class Ai {
   async run<T>(job: Job<T>): Promise<T | null> {
     const { model } = this;
     if (!model || !this.ready) return null;
-    const { feature, instructions, input, maxTokens, timeoutMs } = job;
+    const { feature, instructions, input, maxTokens, timeoutMs, urgent = false } = job;
     const started = Date.now();
     // If no reply comes, we may still be charged, so count the most it could have cost.
     let used = { inputTokens: (instructions.length + input.length) / 3, outputTokens: maxTokens };
@@ -107,6 +109,7 @@ export class Ai {
           input,
           schema: z.toJSONSchema(job.schema) as Record<string, unknown>,
           maxTokens,
+          urgent,
           signal,
         }),
         // In case the provider's code does not stop when told to.

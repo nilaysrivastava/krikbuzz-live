@@ -57,7 +57,7 @@ The admin login is public so that judges can use it. Open the menu under the adm
 
 ### How the AI features behave
 
-Every AI feature has two layers: a version written by code that always works, and a language model, Google's Gemini 3.5 Flash-Lite, that improves on it. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
+Every AI feature has two layers: a version written by code that always works, and a language model, Google's Gemini 3.5 Flash-Lite with 3.1 Flash-Lite as a backup, that improves on it. Lines from the model are marked **AI** on the page, and `commentaryBy` in the API says `ai` or `code`.
 
 - Every ball goes out at once with a line written by code. The model's line replaces it a few seconds later, but only while someone is watching.
 - The live site uses Gemini's free tier. When a minute's or a day's calls run out, commentary stops first and the code's versions carry on.

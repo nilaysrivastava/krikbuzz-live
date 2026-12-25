@@ -10,6 +10,7 @@ import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { BorderBeam } from '@/ui/border-beam';
 import { Skeleton } from '@/ui/states';
+import { Versus } from './Versus';
 
 const FEEL: Record<Bucket, string> = {
   '0-5': 'Tight over',
@@ -112,6 +113,7 @@ export function Predict() {
               ? resultOf(settled)
               : ''}
       </p>
+      <Versus next={closed ? null : next} mine={chosen?.bucket ?? null} />
     </div>
   );
 }

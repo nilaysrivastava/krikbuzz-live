@@ -1,3 +1,5 @@
+import { nextOver } from './describe.ts';
+import { type Bucket, bucketFor } from './predictions.ts';
 import { type Random, seededRandom } from './random.ts';
 import { BALLS_PER_OVER, currentInnings, MAX_WICKETS, maxOversPerBowler } from './scoring.ts';
 import { aggressionAt, OUTCOMES, outcomeWeights } from './simulator.ts';
@@ -87,6 +89,45 @@ export function projectedScore(
   return { runs: runs / plays, wickets: wickets / plays };
 }
 
+/**
+ * How likely each bucket is for the next over fans can predict, from 0 to 1. Plays on from here to
+ * the end of that over, over and over, and counts. Null when no over is left.
+ */
+export function overOdds(
+  state: MatchState,
+  seed: number,
+  plays = 400,
+): Record<Bucket, number> | null {
+  const next = nextOver(state);
+  if (!next) return null;
+  const random = seededRandom(seed);
+  const now = currentInnings(state);
+  const side = skillsOf(now.battingOrder, now.bowlingSquad);
+  const length = lengthOf(state);
+  const until = (over: number) => ({ ...length, stopAt: over * BALLS_PER_OVER });
+
+  const seen: Record<Bucket, number> = { '0-5': 0, '6-10': 0, '11+': 0 };
+  for (let play = 0; play < plays; play++) {
+    let innings = boilDown(now);
+    if (next.innings === now.number) playOut(innings, side, until(next.over), random);
+    else {
+      playOut(innings, side, length, random);
+      const [first, second] = state.sides;
+      const chasing = skillsOf(second.playerIds, first.playerIds);
+      innings = freshInnings(innings.runs + 1, chasing);
+      seen[bucketFor(playOut(innings, chasing, until(1), random).runs)] += 1;
+      continue;
+    }
+    const before = innings.runs;
+    seen[bucketFor(playOut(innings, side, until(next.over + 1), random).runs - before)] += 1;
+  }
+  return {
+    '0-5': seen['0-5'] / plays,
+    '6-10': seen['6-10'] / plays,
+    '11+': seen['11+'] / plays,
+  };
+}
+
 const lengthOf = ({ oversPerInnings }: MatchState) => ({
   totalBalls: oversPerInnings * BALLS_PER_OVER,
   quota: maxOversPerBowler(oversPerInnings) * BALLS_PER_OVER,
@@ -126,11 +167,11 @@ const freshInnings = (target: number, { bowling }: Side): Innings => ({
   bowled: bowling.map(() => 0),
 });
 
-/** Bowls the rest of an innings. Changes the innings it is given, and returns it. */
+/** Bowls the rest of an innings, or up to a ball. Changes the innings it is given, and returns it. */
 function playOut(
   innings: Innings,
   { batting, bowling }: Side,
-  { totalBalls, quota }: ReturnType<typeof lengthOf>,
+  { totalBalls, quota, stopAt = totalBalls }: ReturnType<typeof lengthOf> & { stopAt?: number },
   random: Random,
 ): Innings {
   const { target } = innings;
@@ -140,7 +181,7 @@ function playOut(
     innings.nonStriker = striker;
   };
   while (
-    innings.balls < totalBalls &&
+    innings.balls < stopAt &&
     innings.wickets < MAX_WICKETS &&
     (target === null || innings.runs < target)
   ) {

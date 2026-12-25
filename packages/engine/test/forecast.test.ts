@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyDelivery,
+  BUCKETS,
+  bucketFor,
   createMatch,
   currentInnings,
   type MatchState,
+  nextOver,
+  overOdds,
   projectedScore,
   seededRandom,
   simulateDelivery,
@@ -109,5 +113,49 @@ describe('the chance of winning', () => {
     const quick = projectedScore(state, 1, 10_000);
     expect(Math.abs(quick.runs - runs / plays)).toBeLessThan(1.5);
     expect(Math.abs(quick.wickets - wickets / plays)).toBeLessThan(0.2);
+  });
+});
+
+describe('the odds of the next over', () => {
+  test('add up to one, and there are none once the last over has begun', () => {
+    const state = playUntil(start(), 3, (now) => currentInnings(now).legalBalls === 50);
+    const odds = overOdds(state, 1);
+    expect(odds && odds['0-5'] + odds['6-10'] + odds['11+']).toBeCloseTo(1);
+    expect(overOdds(state, 1)).toEqual(odds);
+    const last = playUntil(
+      start(5),
+      3,
+      (now) => now.innings.length === 2 && nextOver(now) === null,
+    );
+    expect(overOdds(last, 1)).toBeNull();
+  });
+
+  test('agree with playing on properly to the end of that over', () => {
+    // One moment in the middle of an innings, and one in its last over, when the chase is next.
+    const middle = playUntil(start(), 8, (now) => currentInnings(now).legalBalls === 45);
+    const end = playUntil(start(5), 8, (now) => currentInnings(now).legalBalls === 26);
+    for (const state of [middle, end]) {
+      const next = nextOver(state);
+      const seen = { '0-5': 0, '6-10': 0, '11+': 0 };
+      const plays = 600;
+      let counted = 0;
+      for (let seed = 1; seed <= plays; seed++) {
+        const after = (now: MatchState) =>
+          now.innings[(next?.innings ?? 1) - 1]?.overs.find(({ over }) => over === next?.over);
+        const done = playUntil(state, seed, (now) => {
+          const coming = nextOver(now);
+          return coming === null || coming.innings !== next?.innings || coming.over > next.over + 1;
+        });
+        const over = after(done);
+        if (!over) continue; // The innings ended before it was bowled.
+        counted += 1;
+        seen[bucketFor(over.runs)] += 1;
+      }
+      const quick = overOdds(state, 1, 20_000);
+      for (const bucket of BUCKETS) {
+        const off = Math.abs((quick?.[bucket] ?? 0) - seen[bucket] / counted);
+        expect(off, bucket).toBeLessThan(0.08);
+      }
+    }
   });
 });

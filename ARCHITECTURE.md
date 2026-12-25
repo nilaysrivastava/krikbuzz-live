@@ -123,7 +123,7 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 - A chat message waits up to 2.5 seconds for a verdict, which usually takes one or two. If abuse is found later than that, the message is taken down.
 - Only a fan's first two messages in ten seconds wait that long. The others wait one second. Otherwise six slow messages in a row would outlast the ten seconds of the rate limit and never reach it.
 - The rules' "no" is final. The model can block more messages, never allow more.
-- There are two models. The second is asked when the first fails, or when a fan has waited 0.9 seconds for it. The first good answer wins.
+- There are two models. The second is asked when the first fails or is slow: after 0.9 seconds if a fan is waiting, and after 3 if not. The first good answer wins.
 - After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
 - If the provider refuses to read a chat message because of what it says, that counts as abuse. A refusal is not a failure, so nobody can switch the model off by sending vile messages.
 

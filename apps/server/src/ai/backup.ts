@@ -2,14 +2,14 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { type Model, ModelError, type ModelReply } from './model.ts';
 
 /**
- * How long the first model has to itself when a fan is waiting. It usually needs less, but now and
- * then it takes several seconds.
+ * How long the first model has to itself. It usually needs less than a second, but now and then it
+ * takes ten. When no fan is waiting, there is time to see whether it was only a little slow.
  */
-const HEAD_START_MS = 900;
+const HEAD_START_MS = { urgent: 900, calm: 3_000 };
 
 /**
- * Two models as one. The second is asked when the first one fails, or when a fan is waiting and the
- * first is slow. The first good reply wins and the other request is stopped.
+ * Two models as one. The second is asked when the first one fails or is slow. The first good reply
+ * wins and the other request is stopped.
  *
  * Google counts its limits for each model apart, so this also helps when the first has none left.
  *
@@ -28,7 +28,7 @@ export function withBackup(first: Model, second: Model): Model {
       try {
         const early = await Promise.race([
           main.catch(nullUnlessRefused),
-          ...(request.urgent ? [wait(HEAD_START_MS, null, { ref: false })] : []),
+          wait(HEAD_START_MS[request.urgent ? 'urgent' : 'calm'], null, { ref: false }),
         ]);
         if (early) return early;
         request.signal.throwIfAborted();

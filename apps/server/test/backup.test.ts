@@ -42,10 +42,13 @@ test('the first model can still win after the second was asked', async () => {
   expect(second.generate).toHaveBeenCalledOnce();
 });
 
-test('when nobody is waiting, a slow first model is not a reason to ask the second', async () => {
+test('when nobody is waiting, the first model gets more time, but not forever', async () => {
   const [first, second] = [model('first', 1_100), model('second', 10)];
   expect((await withBackup(first, second).generate(request(false))).output).toBe('first');
   expect(second.generate).not.toHaveBeenCalled();
+
+  const both = withBackup(model('first', 60_000), second);
+  expect((await both.generate(request(false))).output).toBe('second');
 });
 
 test('the second takes over at once when the first fails', async () => {

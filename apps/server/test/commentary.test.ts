@@ -134,6 +134,7 @@ describe('checking what the model wrote', () => {
     ['a unit said twice', 'Wide from {bowler}, and it costs {runs} runs.', wides],
     ['"the" before a name', 'The {batter} hits it through {zone} for four.', four],
     ['the extra run given to the batter', 'No-ball, and {batter} hits it for {runs}.', noball],
+    ['footwork it was not told about', '{batter} skips down the track and hits four.', four],
     ['a length it was not told about', '{bowler} bangs it in, and {batter} hits four.', four],
     ['a wicket hidden in plain words', '{batter} is out to a fine ball. No run.', ball()],
     ['a total the bat did not need', '{batter} hits a four, for {runs}.', four],

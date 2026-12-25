@@ -36,7 +36,7 @@ const NOT_IN_THE_DATA =
 
 /** The data says where the ball went and how fast it was bowled, not which shot or delivery it was. */
 const SHOT_OR_DELIVERY =
-  /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|bang(s|ed)? it in|pitch(es|ed)?|off stump|leg stump)\b/i;
+  /\b(sweeps?|swept|sweeping|reverse|pull(s|ed)?(?! off)|hook(s|ed)?|cuts?|cutting|drives?|drove|driven|driving|flick(s|ed)?|glance[sd]?|scoop(s|ed)?|ramp(s|ed)?|slog(s|ged)?|edge[sd]?|nick(s|ed)?|yorker|bouncer|googly|doosra|full toss|volley|long hop|slower|swing(s|ing)?|seam(s|ing)?|short ball|bang(s|ed)? it in|pitch(es|ed)?|dances?|down the (track|pitch|wicket)|off stump|leg stump)\b/i;
 
 /** Only a spinner spins it, and only the others are quick. */
 const SPIN = /\b(spin(s|ner|ning)?|spun|turn|flight(s|ed)?|toss(es|ed) it up|loops?)\b/i;

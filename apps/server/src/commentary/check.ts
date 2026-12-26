@@ -96,8 +96,11 @@ export function problemWith(line: string, ball: BallRow): string | null {
   if (/^\w+ing\b[^.!?]*,/.test(line)) return 'starts with what someone was doing';
   if (ball.wicketKind && !line.includes('{out}')) return 'does not say who is out';
   const true_ = truths(ball);
+  // A run out or a stumping breaks the stumps too, so there the word does not mean "bowled".
+  const stumpsAreHit = ball.wicketKind === 'runout' || ball.wicketKind === 'stumped';
+  const claims = stumpsAreHit ? line.replace(/\bstumps\b/gi, '') : line;
   for (const [claim, words] of Object.entries(CLAIMS) as [Claim, RegExp][]) {
-    if (!true_.has(claim) && words.test(line)) return `claims "${claim}", which did not happen`;
+    if (!true_.has(claim) && words.test(claims)) return `claims "${claim}", which did not happen`;
   }
   const main = mainEvent(ball);
   if (main && !CLAIMS[main].test(line)) return `does not say "${main}"`;

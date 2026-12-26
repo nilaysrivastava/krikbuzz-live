@@ -127,6 +127,7 @@ test('a bowler who takes the catch is not placed out in the field', () => {
 });
 
 describe('checking what the model wrote', () => {
+  const runOut = ball({ wicketKind: 'runout', playerOutId: 'comets-3', fielderId: 'tuskers-3' });
   test.each([
     ['{batter} leans into it and threads the gap at {zone} for four!', four],
     ['Too much width from {bowler}, and that races to the boundary.', four],
@@ -135,6 +136,7 @@ describe('checking what the model wrote', () => {
     ['{batter} works it out to {zone} and stays put. No run.', ball()],
     ['{fielder} pulls off a fine catch at {zone}, and {out} has to go.', caught],
     ['{bowler} flights it and {batter} waits. No run.', ball({ bowlerId: spinner })],
+    ['{fielder} hits the stumps from {zone}, and {out} is run out!', runOut],
   ])('lets through: %s', (line, row) => {
     expect(problemWith(line, row)).toBeNull();
   });
@@ -146,6 +148,8 @@ describe('checking what the model wrote', () => {
     ['a six that was a four', '{batter} sends it over {zone} for a maximum boundary four.', four],
     ['a wicket that did not fall', '{batter} is gone, caught at {zone}.', ball()],
     ['the wrong way of being out', '{out} is bowled by {bowler}.', caught],
+    ['stumps that nobody hit', 'Into the stumps! {out} is caught at {zone}.', caught],
+    ['a run out told as bowled', '{out} is bowled, and run out as well!', runOut],
     ['a wicket it forgets to mention', '{batter} plays it towards {zone}.', caught],
     ['a four it forgets to mention', '{batter} plays it towards {zone}.', four],
     ['a field position of its own', '{batter} finds the gap at midwicket for four.', four],

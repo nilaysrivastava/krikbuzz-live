@@ -22,8 +22,11 @@ const schema = z.object({
     .optional(),
   /** The most to spend on the language model in a day, in US dollars. */
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().max(50).default(1),
-  /** Google shows an account's limits in AI Studio. */
-  AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(500),
+  /**
+   * The free tier gives each of our two models 500 requests a day. Some calls ask both, so this stays
+   * well below 1,000.
+   */
+  AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(800),
   /** The free tier allows 15. Staying below it means Google never has to refuse us. */
   AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(13),
   /** The commit this was built from. Shown on the page about how the app works. */

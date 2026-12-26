@@ -158,7 +158,7 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 
 ### One file knows which model we use
 
-`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests, with 3.1 Flash-Lite as its backup. Google counts its limits for each model apart, so the backup also helps when the first has no calls left. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
+`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests, with 3.1 Flash-Lite as its backup. Google counts its limits for each model apart, 500 requests a day each on the free tier. When the first has none left, the backup does the work alone, and we look again every ten minutes. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
 
 Fans' words are sent as data, apart from our instructions. No name, email or id goes with them, because on the free tier Google may read what we send and learn from it. The page tells fans that Google's AI may see what they write.
 
@@ -167,7 +167,7 @@ Fans' words are sent as data, apart from our instructions. No name, email or id 
 A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
 
 - Commentary and innings highlights are requested only while someone is watching or using the API.
-- The free tier allows 15 calls a minute, and we use 13. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
+- The free tier allows 15 calls a minute, and we use 13. We count on 800 calls a day, not 1,000, because some calls ask both models. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
 - A daily budget of money is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
 - The day's calls are shared out, as described below.
 - A limit on calls per minute is shared through Redis. A feature that finds no room does not wait. It uses its version written in code.

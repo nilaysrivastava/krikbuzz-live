@@ -70,10 +70,38 @@ test('a refusal by either model is final, however the other one answers', async 
   await expect(late.generate(request(true))).rejects.toBe(refused);
 });
 
-test('if both fail, the first one says why', async () => {
-  const busy = new ModelError('busy', 'Too many requests', { retryAfterMs: 5_000 });
-  const both = withBackup(model('first', 10, busy), model('second', 10, new Error('503')));
-  await expect(both.generate(request(false))).rejects.toBe(busy);
+test('if both fail, we hear about the one that can be asked again soonest', async () => {
+  const busy = (retryAfterMs: number) => new ModelError('busy', 'Too many', { retryAfterMs });
+  const fault = new Error('503');
+  const why = (one: Error, two: Error) =>
+    withBackup(model('first', 10, one), model('second', 10, two))
+      .generate(request(false))
+      .catch((err) => err);
+  const [long, short] = [busy(600_000), busy(5_000)];
+  expect(await why(long, fault)).toBe(fault);
+  expect(await why(long, short)).toBe(short);
+  expect(await why(short, long)).toBe(short);
+  expect(await why(fault, long)).toBe(fault);
+});
+
+test('a first model without calls is left alone until it said to come back', async () => {
+  const none = new ModelError('busy', 'No calls left', { retryAfterMs: 300 });
+  const [first, second] = [model('first', 10, none), model('second', 10)];
+  const both = withBackup(first, second);
+  for (let i = 0; i < 3; i++) {
+    expect((await both.generate(request(true))).output).toBe('second');
+  }
+  expect(first.generate).toHaveBeenCalledOnce();
+  await wait(320);
+  await both.generate(request(true));
+  expect(first.generate).toHaveBeenCalledTimes(2);
+});
+
+test('a first model that merely failed is asked again at once', async () => {
+  const [first, second] = [model('first', 10, new Error('503')), model('second', 10)];
+  const both = withBackup(first, second);
+  for (let i = 0; i < 2; i++) await both.generate(request(true));
+  expect(first.generate).toHaveBeenCalledTimes(2);
 });
 
 test('stops when told to, without asking anyone else', async () => {

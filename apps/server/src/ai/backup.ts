@@ -11,20 +11,26 @@ const HEAD_START_MS = { urgent: 900, calm: 3_000 };
  * Two models as one. The second is asked when the first one fails or is slow. The first good reply
  * wins and the other request is stopped.
  *
- * Google counts its limits for each model apart, so this also helps when the first has none left.
+ * Google counts its limits for each model apart. So when the first has no calls left, the second does
+ * the work alone until the first said to come back.
  *
  * One refusal settles it. If either model will not touch a text, we do not shop around for a yes.
  */
 export function withBackup(first: Model, second: Model): Model {
+  let firstIsBackAt = 0;
   return {
     name: `${first.name}, then ${second.name}`,
-    // Close enough for our budget: the second is asked for a small share of the calls.
+    // Close enough for our budget: the second costs a little less.
     price: first.price,
 
     async generate(request) {
+      if (Date.now() < firstIsBackAt) return second.generate(request);
       const decided = new AbortController();
       const signal = AbortSignal.any([request.signal, decided.signal]);
       const main = first.generate({ ...request, signal });
+      main.catch((err) => {
+        firstIsBackAt = Date.now() + waitFor(err);
+      });
       try {
         const early = await Promise.race([
           main.catch(nullUnlessRefused),
@@ -35,14 +41,21 @@ export function withBackup(first: Model, second: Model): Model {
         const other = second.generate({ ...request, signal });
         return await Promise.race([Promise.any([main, other]), refusal(main), refusal(other)]);
       } catch (err) {
-        // Both failed. The first one's reason says most about how long to leave them alone.
-        throw err instanceof AggregateError ? err.errors[0] : err;
+        if (!(err instanceof AggregateError)) throw err;
+        // Both failed. Tell the caller about the one that can be asked again soonest, or one model
+        // without calls for the rest of the day would keep the other from being tried.
+        const [one, other] = err.errors;
+        throw waitFor(other) < waitFor(one) ? other : one;
       } finally {
         decided.abort();
       }
     },
   };
 }
+
+/** How long a model that was asked too often wants to be left alone, in milliseconds. */
+const waitFor = (err: unknown): number =>
+  err instanceof ModelError && err.reason === 'busy' ? err.retryAfterMs : 0;
 
 const isRefusal = (err: unknown) => err instanceof ModelError && err.reason === 'refused';
 

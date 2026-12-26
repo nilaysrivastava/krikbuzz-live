@@ -70,7 +70,7 @@ You get three sentences with gaps in curly brackets, such as {batter} and {runs}
 The gaps are for our code, which puts the names and figures in after you. You do not know them, so never fill a gap yourself. Copy every gap letter by letter, curly brackets included.
 
 - Keep every gap of a sentence, exactly once each, and use no others.
-- A gap for a person becomes a full name, so never put "the" before it. A gap for a figure already includes its unit, so never write "runs", "balls" or "wickets" after it.
+- A gap for a person becomes a full name, so never put "the" before it. A gap for a figure already includes its unit, so never write "runs", "balls" or "wickets" after it. {hits} is a list of fours and sixes: put "with" or "including" before it.
 - Keep the meaning. Never swap what the gaps refer to.
 - Write no names, no digits and no numbers in words. Add no facts: you know nothing else about the match.
 - Use only letters and simple punctuation.

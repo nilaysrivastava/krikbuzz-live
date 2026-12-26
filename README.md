@@ -77,7 +77,7 @@ Every AI feature has two layers: a version that always works without waiting for
 
 - **Every ball has a line written by an AI.** It goes out at once with one from a bank of over 300, which Claude wrote ahead of time. Code picks a line that fits the ball and fills in the facts. In the API, `commentaryBy` is `ai-bank`.
 - While someone is watching, Gemini also writes a line for that very ball, which replaces the first a few seconds later. The page marks it with a spark, and `commentaryBy` is `ai`.
-- The live site uses Gemini's free tier. When a minute's or a day's calls run out, live commentary stops first and the bank carries on.
+- The live site uses Gemini's free tier, so live lines are spread over the day. Calls that nobody needed are saved up. With plenty saved, every ball gets a live line. With few left, they are kept for wickets and sixes. The bottom of the behind-the-scenes page (`/#behind`) shows how many are saved.
 - To run it with your own key, set `GEMINI_API_KEY`. Without one, everything still works.
 
 ## API
@@ -199,5 +199,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Wrote the match story charts and the replay player, and measured recovery from lost packets         |
 | 25 Dec       | Wrote reactions, crowd sound, radio, the Hindi lines, the bot and the behind-the-scenes page        |
 | 25 Dec       | Wrote the share card, account settings, chat reports and the page for a second match                |
+| 26 Dec       | Wrote the daily pacing of AI calls, and a clearer prompt for the innings highlights                 |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

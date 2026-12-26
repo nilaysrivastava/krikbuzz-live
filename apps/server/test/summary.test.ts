@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import type { LocalBus } from '../src/live/bus.ts';
+import { type Bus, LocalBus } from '../src/live/bus.ts';
+import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
 import type { PlayedBall } from '../src/simulator/play-ball.ts';
 import { summariseInnings } from '../src/summary/live.ts';
@@ -7,19 +8,24 @@ import { aiWith, createHarness, type Harness, type Json } from './harness.ts';
 
 let h: Harness;
 let heard: Json[];
+let crowd: Crowd;
 beforeAll(async () => {
-  h = await createHarness({}, { withModel: true });
+  // More than any test needs, so that the time of day does not matter.
+  h = await createHarness({ AI_CALLS_PER_DAY: '100000' }, { withModel: true });
   h.bus.onMessage((message) => heard.push(JSON.parse(message)));
 });
 afterAll(() => h.close());
 beforeEach(() => {
   heard = [];
   h.model.reply = () => null;
+  h.model.requests.length = 0;
+  crowd = new Crowd(new LocalBus());
+  crowd.visit('demo');
 });
 
-const summarise = (played: PlayedBall, bus: LocalBus = h.bus) => {
+const summarise = (played: PlayedBall, bus: Bus = h.bus) => {
   const ai = aiWith(h.model, h.sql, h.config);
-  return summariseInnings({ sql: h.sql, bus, log: createLogger(h.config), ai }, played);
+  return summariseInnings({ sql: h.sql, bus, log: createLogger(h.config), ai, crowd }, played);
 };
 async function finishInnings(): Promise<PlayedBall> {
   for (;;) {
@@ -110,6 +116,14 @@ test.each<[string, (line: string) => string]>([
   await finishInnings();
   expect(heard.filter(({ type }) => type === 'summary')).toHaveLength(1);
   expect((await latest())[0].writtenBy).toBe('code');
+});
+
+test('with nobody watching, the wording by code is enough and costs nothing', async () => {
+  crowd = new Crowd(new LocalBus());
+  h.model.reply = (input) => ({ lines: input.map(({ line }: Json) => `Well now. ${line}`) });
+  await finishInnings();
+  expect(h.model.requests).toHaveLength(0);
+  expect((await latest())[0]).toMatchObject({ writtenBy: 'code' });
 });
 
 test('old matches are cleared', async () => {

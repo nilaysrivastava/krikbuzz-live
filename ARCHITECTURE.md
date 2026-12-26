@@ -166,11 +166,26 @@ Fans' words are sent as data, apart from our instructions. No name, email or id 
 
 A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
 
-- Commentary is requested only while someone is watching or using the API.
+- Commentary and innings highlights are requested only while someone is watching or using the API.
 - The free tier allows 15 calls a minute, and we use 13. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
-- A daily budget of money and calls is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
+- A daily budget of money is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
+- The day's calls are shared out, as described below.
 - A limit on calls per minute is shared through Redis. A feature that finds no room does not wait. It uses its version written in code.
 - If a call times out, we record the most it could have cost.
+
+### Live lines last the whole day
+
+At first, commentary could use its part of the day's calls as fast as it liked. At seven calls a minute, one open page could use them all in 45 minutes, and a fan who came later saw no live lines until the next day.
+
+Now background work earns its calls (`ai/allowance.ts`). Commentary's share is 60% of the day's calls and the highlights' is 20%. A fifth of a share is there when the day starts, the rest is earned evenly, and whatever is not used is saved.
+
+- **Plenty saved** (15% of the share or more): every ball gets a live line.
+- **Less than that:** only wickets and sixes, about one ball in ten. The newest other balls go along in the same call, up to four in all.
+- **Nothing saved:** the bank alone, until the next call is earned a few minutes later.
+
+Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does.
+
+We considered a fixed number of calls an hour. That is simpler, but it throws away what a quiet hour did not use, and most fans arrive after a quiet hour.
 
 ### Counting fans without storing anything
 

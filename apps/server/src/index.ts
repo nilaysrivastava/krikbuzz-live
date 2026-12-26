@@ -92,7 +92,7 @@ const leading = workWhileLeader({
           void finishOver(matchSql, bus, log, played);
           void keepResult(matchSql, bus, log, played);
           void sendAlerts(matchSql, push, log, played);
-          void summariseInnings({ sql: matchSql, bus, log, ai }, played);
+          void summariseInnings({ sql: matchSql, bus, log, ai, crowd }, played);
           commentary.add(played.ball);
         },
       },

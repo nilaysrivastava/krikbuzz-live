@@ -128,18 +128,29 @@ test('yesterday’s spending does not count today', async () => {
   expect(await ai.run(job())).toEqual({ word: 'hello' });
 });
 
-test('calls run out like money does, commentary first', async () => {
-  const calls = (made: number) => h.sql`
-    insert into ai_usage (day, feature, calls)
-    values ((now() at time zone 'America/Los_Angeles')::date, 'moderation', ${made})
-    on conflict (day, feature) do update set calls = excluded.calls`;
+test('commentary and summaries have a share of the day’s calls, and leave the last for fans', async () => {
+  const made = async (feature: Feature, calls: number) => {
+    await h.sql`delete from ai_usage`;
+    await h.sql`insert into ai_usage (day, feature, calls)
+      values ((now() at time zone 'America/Los_Angeles')::date, ${feature}, ${calls})`;
+  };
   const few = aiWith(model, h.sql, { ...h.config, AI_CALLS_PER_DAY: 100 });
-  await calls(59);
+  // Its whole share. At any time of day, that is all it can have earned.
+  await made('commentary', 60);
+  expect(await few.pace()).toBe('none');
+  expect(await few.run(job('commentary'))).toBeNull();
+  expect(await few.run(job('summary'))).not.toBeNull();
+  await made('summary', 20);
+  expect(await few.run(job('summary'))).toBeNull();
   expect(await few.run(job('commentary'))).not.toBeNull();
-  await calls(60);
+
+  await made('moderation', 89);
+  expect(await few.run(job('commentary'))).not.toBeNull();
+  await made('moderation', 90);
   expect(await few.run(job('commentary'))).toBeNull();
   expect(await few.run(job('ask'))).not.toBeNull();
-  await calls(100);
+  await made('moderation', 100);
+  expect(await few.run(job('ask'))).toBeNull();
   expect(await few.run(job('moderation'))).toBeNull();
 });
 

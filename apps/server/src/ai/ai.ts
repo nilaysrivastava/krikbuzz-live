@@ -4,15 +4,25 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { Sql } from '../db/client.ts';
 import { SlidingWindow } from '../limits.ts';
+import {
+  type Feature,
+  isBackground,
+  type Pace,
+  paceOf,
+  recordCall,
+  savedUp,
+  usedToday,
+} from './allowance.ts';
 import { type Model, ModelError } from './model.ts';
 
-export type Feature = 'commentary' | 'ask' | 'moderation' | 'summary';
+export type { Feature };
 
 /**
- * How much may be used before each feature stops: of the day's money, the day's calls and the calls
- * in any minute. Commentary uses the most and matters the least, because every ball already has a
- * line. So it stops first, and there is always something left for questions and for keeping the chat
- * clean.
+ * How much may be used before each feature stops, of the day's money and of the calls in any minute.
+ * Commentary uses the most and matters the least, because every ball already has a line. So it stops
+ * first, and there is always something left for questions and for keeping the chat clean.
+ *
+ * The day's calls are shared out in `allowance.ts`.
  */
 const STOPS_AT: Record<Feature, number> = { commentary: 0.6, summary: 0.8, ask: 1, moderation: 1 };
 
@@ -21,9 +31,6 @@ const TOO_MANY_FAILURES = 4;
 const REST_MS = 30_000;
 /** However long the provider asks us to wait, look again after this. */
 const LONGEST_REST_MS = 10 * 60_000;
-
-/** The day starts when Google's daily allowance does, so that our count matches theirs. */
-export const DAY_STARTS_IN = 'America/Los_Angeles';
 
 /** How many calls a feature may make in a minute, if nothing else is using the model. */
 export const callsPerMinute = (feature: Feature, limit: number): number =>
@@ -148,21 +155,24 @@ export class Ai {
     this.log.error({ feature, restMs }, 'Leaving the model alone for a while');
   }
 
+  /** What commentary can afford right now. */
+  async pace(): Promise<Pace> {
+    return paceOf(await usedToday(this.sql), this.limits.callsPerDay);
+  }
+
   /**
    * Checked before each call. Calls already on their way are not counted yet, so a limit can be
    * passed by a few of them, which cost a fraction of a cent.
    */
   private async canAfford(feature: Feature): Promise<boolean> {
-    const [today] = await this.sql<{ spent: number; calls: number }[]>`
-      select coalesce(sum(cost_microusd), 0)::bigint as spent, coalesce(sum(calls), 0)::int as calls
-      from ai_usage where day = (now() at time zone ${DAY_STARTS_IN}::text)::date`;
-    const { spent, calls } = today ?? { spent: 0, calls: 0 };
-    const usedUp = Math.max(
-      spent / 1_000_000 / this.limits.dailyBudgetUsd,
-      calls / this.limits.callsPerDay,
-    );
-    if (usedUp < STOPS_AT[feature]) return true;
-    this.log.debug({ feature, usedUp }, 'Today’s share for this is used up');
+    const { callsPerDay, dailyBudgetUsd } = this.limits;
+    const used = await usedToday(this.sql);
+    const calls = isBackground(feature)
+      ? savedUp(feature, used, callsPerDay)
+      : callsPerDay - used.calls;
+    const money = STOPS_AT[feature] * dailyBudgetUsd - used.microusd / 1_000_000;
+    if (calls >= 1 && money > 0) return true;
+    this.log.debug({ feature, calls, money }, 'Nothing left for this right now');
     return false;
   }
 
@@ -174,20 +184,12 @@ export class Ai {
   ): Promise<void> {
     const input = Math.ceil(inputTokens);
     // Dollars per million tokens is the same number as millionths of a dollar per token.
-    const cost = Math.ceil(input * price.input + outputTokens * price.output);
-    await this.sql`
-      insert into ai_usage as u
-        (day, feature, calls, failures, input_tokens, output_tokens, cost_microusd)
-      values
-        ((now() at time zone ${DAY_STARTS_IN}::text)::date, ${feature}, 1, ${failed ? 1 : 0}, ${input},
-         ${outputTokens}, ${cost})
-      on conflict (day, feature) do update set
-        calls = u.calls + 1,
-        failures = u.failures + excluded.failures,
-        input_tokens = u.input_tokens + excluded.input_tokens,
-        output_tokens = u.output_tokens + excluded.output_tokens,
-        cost_microusd = u.cost_microusd + excluded.cost_microusd`.catch((err) =>
-      this.log.error({ err, feature }, 'Could not record what the model cost'),
-    );
+    const microusd = Math.ceil(input * price.input + outputTokens * price.output);
+    await recordCall(this.sql, feature, {
+      failed,
+      inputTokens: input,
+      outputTokens,
+      microusd,
+    }).catch((err) => this.log.error({ err, feature }, 'Could not record what the model cost'));
   }
 }

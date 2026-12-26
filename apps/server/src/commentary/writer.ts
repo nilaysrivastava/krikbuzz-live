@@ -17,6 +17,17 @@ const AT_ONCE = 4;
 /** Older balls than this have scrolled away. They keep the line from the bank. */
 const MAX_WAITING = 8;
 
+/** The balls fans talk about. These get a live line even when there are few left to give. */
+export const isBigMoment = (ball: BallRow): boolean =>
+  ball.wicketKind !== null || ball.runsBat === 6;
+
+/** One call for the balls that matter, with the newest of the others in the room that is left. */
+export function bigMomentsFirst(balls: BallRow[]): BallRow[] {
+  const big = balls.filter(isBigMoment);
+  const others = balls.filter((ball) => !isBigMoment(ball)).reverse();
+  return [...big, ...others].slice(0, AT_ONCE).sort((a, b) => a.seq - b.seq);
+}
+
 const INSTRUCTIONS = `You are a cricket commentator writing for fans who follow a match on their phones.
 
 You get a list of balls. Write one lively, natural sentence for each, or two very short ones, of at most 20 words.
@@ -130,10 +141,23 @@ export class CommentaryWriter {
     while (this.waiting.length > 0) {
       const tooSoon = this.lastCall + this.gapMs - Date.now();
       if (tooSoon > 0) await wait(tooSoon, null, { ref: false });
+      const balls = await this.choose();
+      if (balls.length === 0) return;
       this.lastCall = Date.now();
-      const balls = this.waiting.splice(0, AT_ONCE);
       await this.write(balls).catch((err) => this.log.error({ err }, 'Commentary failed'));
     }
+  }
+
+  /** Takes the balls for the next call, or none if this is not worth one of the calls we have left. */
+  private async choose(): Promise<BallRow[]> {
+    const pace = await this.ai.pace().catch((err) => {
+      this.log.error({ err }, 'Could not see how many calls are left');
+      return 'none' as const;
+    });
+    if (pace === 'every ball') return this.waiting.splice(0, AT_ONCE);
+    // The others stay, in case a big moment comes along soon and has room for them.
+    if (pace === 'none' || !this.waiting.some(isBigMoment)) return [];
+    return bigMomentsFirst(this.waiting.splice(0));
   }
 
   private async write(balls: BallRow[]): Promise<void> {

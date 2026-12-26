@@ -6,6 +6,7 @@ import { noteRefusal } from '../ai/refusals.ts';
 import { fill } from '../commentary/lines.ts';
 import type { Sql } from '../db/client.ts';
 import type { Bus } from '../live/bus.ts';
+import type { Crowd } from '../live/crowd.ts';
 import { ballsAfter } from '../matches/store.ts';
 import type { PlayedBall } from '../simulator/play-ball.ts';
 import { type Draft, draftHighlights, finish, headlineOf } from './highlights.ts';
@@ -16,16 +17,17 @@ interface Parts {
   bus: Bus;
   log: FastifyBaseLogger;
   ai: Ai;
+  crowd: Crowd;
 }
 
 /**
  * Called by the leader after every ball. When an innings ends, publishes a summary of it.
  *
- * Fans get the version written by code straight away. If the model can word it better, that version
- * replaces it a moment later. The figures are the same in both.
+ * Fans get the version written by code straight away. If someone is watching and the model can word
+ * it better, that version replaces it a moment later. The figures are the same in both.
  */
 export async function summariseInnings(
-  { sql, bus, log, ai }: Parts,
+  { sql, bus, log, ai, crowd }: Parts,
   { match, ball, state, inningsEnded }: PlayedBall,
 ): Promise<void> {
   if (!inningsEnded) return;
@@ -50,6 +52,7 @@ export async function summariseInnings(
       writtenBy: 'code',
     };
     await publish(summary);
+    if (!crowd.isHere(match.id)) return;
 
     const lines = await reword(sql, ai, log, drafts);
     if (!lines) return;
@@ -64,11 +67,18 @@ const INSTRUCTIONS = `You write the highlights of a cricket innings for fans on 
 
 You get three sentences with gaps in curly brackets, such as {batter} and {runs}. Rewrite each as one lively sentence of at most 25 words, in the same order.
 
-- Keep every gap of a sentence, exactly once each, and use no others. Each gap already includes its unit: {runs} becomes "64 runs".
-- Gaps for people become full names, so never put "the" before them.
+The gaps are for our code, which puts the names and figures in after you. You do not know them, so never fill a gap yourself. Copy every gap letter by letter, curly brackets included.
+
+- Keep every gap of a sentence, exactly once each, and use no others.
+- A gap for a person becomes a full name, so never put "the" before it. A gap for a figure already includes its unit, so never write "runs", "balls" or "wickets" after it.
 - Keep the meaning. Never swap what the gaps refer to.
 - Write no names, no digits and no numbers in words. Add no facts: you know nothing else about the match.
-- Use only letters and simple punctuation.`;
+- Use only letters and simple punctuation.
+
+Good lines, to show the style. Write your own instead of repeating them:
+- "What a knock from {batter}, who struck {runs} off {balls} with {hits}!"
+- "{bowler} ran the show with the ball, taking {wickets} for {runs} in {overs}."
+- "{batter} and {partner} dug in and added {runs} in {balls}."`;
 
 /** The model's wording for all three highlights, or null if any of them fails the check. */
 async function reword(

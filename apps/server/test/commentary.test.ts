@@ -10,7 +10,7 @@ import { BANK } from '../src/commentary/bank.ts';
 import { problemWith } from '../src/commentary/check.ts';
 import { fill, gapsFor, kindOf } from '../src/commentary/lines.ts';
 import { lineFor, openLineFor } from '../src/commentary/pick.ts';
-import { CommentaryWriter } from '../src/commentary/writer.ts';
+import { bigMomentsFirst, CommentaryWriter } from '../src/commentary/writer.ts';
 import { Crowd } from '../src/live/crowd.ts';
 import { createLogger } from '../src/log.ts';
 import type { BallRow } from '../src/matches/store.ts';
@@ -183,7 +183,8 @@ describe('writing for a live match', () => {
   let crowd: Crowd;
   let writer: CommentaryWriter;
   beforeAll(async () => {
-    h = await createHarness({}, { withModel: true });
+    // More than any test needs, so that the time of day does not matter.
+    h = await createHarness({ AI_CALLS_PER_DAY: '100000' }, { withModel: true });
   });
   afterAll(() => h.close());
   beforeEach(async () => {
@@ -288,7 +289,10 @@ describe('writing for a live match', () => {
     crowd.report('demo', 1);
     const rows: BallRow[] = [];
     for (let i = 0; i < 12; i++) rows.push(await plainBall());
-    for (const row of rows) writer.add(row);
+    const [first, ...others] = rows;
+    if (first) writer.add(first);
+    await vi.waitFor(() => expect(h.model.requests).toHaveLength(1));
+    for (const row of others) writer.add(row);
     release();
     await writer.idle();
     const sizes = h.model.requests.map(({ input }) => JSON.parse(input).length);
@@ -317,6 +321,47 @@ describe('writing for a live match', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(395);
     const sizes = h.model.requests.map(({ input }) => JSON.parse(input).length);
     expect(sizes).toEqual([1, 3]);
+  });
+
+  test('with few calls left, waits for a wicket or a six and takes the newest balls along', async () => {
+    h.model.reply = () => ({ lines: [] });
+    crowd.report('demo', 1);
+    await vi.waitFor(() => expect(crowd.isHere('demo')).toBe(true));
+    const ai = aiWith(h.model, h.sql, h.config);
+    const pace = vi.spyOn(ai, 'pace').mockResolvedValue('big moments');
+    const log = createLogger(h.config);
+    const careful = new CommentaryWriter({ ai, sql: h.sql, bus: server.bus, crowd, log, gapMs: 0 });
+    const events = () =>
+      h.model.requests.map(({ input }) => JSON.parse(input).map(({ event }: Json) => event));
+
+    for (const runsBat of [0, 1, 4, 2, 3]) {
+      careful.add(ball({ seq: 10 + runsBat, runsBat }));
+      await careful.idle();
+    }
+    expect(events()).toEqual([]);
+    careful.add(ball({ seq: 20, runsBat: 6 }));
+    await careful.idle();
+    expect(events()).toEqual([['two runs', 'three runs', 'four', 'six']]);
+
+    // Those that were passed over are not sent later.
+    careful.add(ball({ seq: 21, wicketKind: 'bowled', playerOutId: 'comets-3' }));
+    await careful.idle();
+    expect(events().at(-1)).toEqual(['bowled']);
+
+    pace.mockResolvedValue('none');
+    careful.add(ball({ seq: 22, runsBat: 6 }));
+    await careful.idle();
+    pace.mockRejectedValue(new Error('The database is away'));
+    careful.add(ball({ seq: 23, runsBat: 6 }));
+    await careful.idle();
+    expect(events()).toHaveLength(2);
+  });
+
+  test('a wicket is never left out for an ordinary ball', () => {
+    const over = [0, 1, 2, 3, 4, 5, 6, 7].map((seq) =>
+      ball({ seq, ...(seq === 0 && { runsBat: 6 }), ...(seq === 2 && { wicketKind: 'lbw' }) }),
+    );
+    expect(bigMomentsFirst(over).map(({ seq }) => seq)).toEqual([0, 2, 6, 7]);
   });
 
   test('tells the model about the ball and nothing else', async () => {

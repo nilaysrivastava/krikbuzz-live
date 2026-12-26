@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { DAY_STARTS_IN } from '../ai/ai.ts';
+import { type Pace, paceOf, savedUp, usedToday } from '../ai/allowance.ts';
 import type { Sql } from '../db/client.ts';
 import type { Fleet, ServerReport } from './fleet.ts';
 
@@ -17,7 +17,15 @@ export interface Status {
     /** The longest gap between two balls in the last hour, in milliseconds. */
     longestGapMs: number;
   };
-  ai: { calls: number; limit: number; failures: number; costUsd: number };
+  ai: {
+    calls: number;
+    limit: number;
+    failures: number;
+    costUsd: number;
+    /** Calls saved up for live commentary, and what they are enough for. */
+    saved: number;
+    pace: Pace;
+  };
   refused: {
     today: number;
     lines: { line: string; problem: string; instead: string; at: string }[];
@@ -47,7 +55,7 @@ export function registerStatusRoute(
 }
 
 async function readFacts(sql: Sql, callsPerDay: number): Promise<Omit<Status, 'servers'>> {
-  const [feed, ai, lines, refused] = await Promise.all([
+  const [feed, used, lines, refused] = await Promise.all([
     sql<Status['feed'][]>`
       select coalesce(max(seq), 0)::bigint as last_seq, count(*)::int as balls,
              count(line)::int as written_live,
@@ -58,10 +66,7 @@ async function readFacts(sql: Sql, callsPerDay: number): Promise<Omit<Status, 's
         from balls b left join commentary c on c.match_id = b.match_id and c.seq = b.seq
         where b.match_id = 'demo' and b.created_at > now() - interval '1 hour'
       ) recent`,
-    sql<{ calls: number; failures: number; cost: number }[]>`
-      select coalesce(sum(calls), 0)::int as calls, coalesce(sum(failures), 0)::int as failures,
-             coalesce(sum(cost_microusd), 0)::bigint as cost
-      from ai_usage where day = (now() at time zone ${DAY_STARTS_IN}::text)::date`,
+    usedToday(sql),
     sql<{ line: string; problem: string; instead: string; at: Date }[]>`
       select line, problem, instead, created_at as at from refused_lines
       order by created_at desc limit ${LINES_SHOWN}`,
@@ -72,10 +77,12 @@ async function readFacts(sql: Sql, callsPerDay: number): Promise<Omit<Status, 's
   return {
     feed: feed[0] ?? { lastSeq: 0, balls: 0, writtenLive: 0, longestGapMs: 0 },
     ai: {
-      calls: ai[0]?.calls ?? 0,
+      calls: used.calls,
       limit: callsPerDay,
-      failures: ai[0]?.failures ?? 0,
-      costUsd: Number(ai[0]?.cost ?? 0) / 1_000_000,
+      failures: used.failures,
+      costUsd: used.microusd / 1_000_000,
+      saved: savedUp('commentary', used, callsPerDay),
+      pace: paceOf(used, callsPerDay),
     },
     refused: {
       today: refused[0]?.today ?? 0,

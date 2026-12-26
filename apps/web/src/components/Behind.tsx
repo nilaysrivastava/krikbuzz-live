@@ -221,6 +221,7 @@ function Refused({ status: { refused, ai, feed } }: { status: Status }) {
         >
           <span className="block h-full rounded-full bg-team" style={{ width: `${used}%` }} />
         </div>
+        <p className="mt-2">{PACE[ai.pace](ai.saved)}</p>
         <p className="mt-1.5 text-sm text-mute">
           {`${ai.calls} of ${ai.limit} AI calls used today. Without the free tier they would cost $${ai.costUsd.toFixed(2)}. In the last hour the AI wrote ${feed.writtenLive} lines live for ${feed.balls} balls. The others came from lines it wrote ahead of time. ${refused.today} refused in 24 hours.`}
         </p>
@@ -228,6 +229,15 @@ function Refused({ status: { refused, ai, feed } }: { status: Status }) {
     </section>
   );
 }
+
+/** Why some balls get a line written live and others do not. */
+const PACE: Record<Status['ai']['pace'], (saved: number) => string> = {
+  'every ball': (saved) =>
+    `Live commentary has ${saved} calls saved up, so while you watch, every ball gets a line of its own.`,
+  'big moments': (saved) =>
+    `Live commentary has ${saved === 1 ? 'one call' : `${saved} calls`} saved up, so it keeps them for wickets and sixes. It earns more all day.`,
+  none: () => 'Live commentary has used what it saved up. It earns more all day.',
+};
 
 const Reason = ({ children }: { children: ReactNode }) => <span>{children}.</span>;
 

@@ -34,10 +34,11 @@ You get a list of balls. Write one lively, natural sentence for each, or two ver
 
 Facts come only from the ball:
 - Never write a name, a number or a field position yourself. Leave a gap in curly brackets instead, using only the gaps listed for that ball. Do not write "leg side" or "off side" either.
-- Each gap already has its unit: {runs} becomes "5 runs", {speed} becomes "141 km/h", {distance} becomes "88 metres". {batter} becomes a full name, so never write "the {batter}".
+- The gaps are for our code, which puts the names and figures in after you. You do not know them, so never fill a gap yourself. Copy it letter by letter, curly brackets included.
+- A gap for a figure already has its unit, so never write "runs", "km/h" or "metres" after it. A gap for a person becomes a full name, so never write "the {batter}".
 - Say what happened, using the words in "event". Do not call it a wicket, a four or a six if it was not one.
 - For a wicket, say who is out with {out}.
-- You are not told which shot was played or what kind of delivery it was. So no sweep, pull, hook, cut, drive, flick or edge, and no yorker, bouncer or swing. Say plays, works, pushes, sends, hits, finds or times it.
+- You are not told which shot was played or what kind of delivery it was. So no sweep, pull, hook, cut, drive, flick or edge, and no yorker, bouncer or swing. Nobody dances down the track, and nothing finds the edge. Say plays, works, pushes, sends, hits, finds or times it.
 - Only a "spin" bowler spins or flights the ball. Only a "fast" bowler has pace.
 - Do not mention earlier balls, the score, records, the crowd, umpires or the weather. You do not know them.
 

@@ -199,6 +199,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Wrote the match story charts and the replay player, and measured recovery from lost packets         |
 | 25 Dec       | Wrote reactions, crowd sound, radio, the Hindi lines, the bot and the behind-the-scenes page        |
 | 25 Dec       | Wrote the share card, account settings, chat reports and the page for a second match                |
-| 26 Dec       | Wrote the daily pacing of AI calls, and a clearer prompt for the innings highlights                 |
+| 26 Dec       | Wrote the daily pacing of AI calls, and tested clearer prompts on the real model                    |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

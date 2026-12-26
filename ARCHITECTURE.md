@@ -180,7 +180,7 @@ At first, commentary could use its part of the day's calls as fast as it liked. 
 Now background work earns its calls (`ai/allowance.ts`). Commentary's share is 60% of the day's calls and the highlights' is 20%. A fifth of a share is there when the day starts, the rest is earned evenly, and whatever is not used is saved.
 
 - **Plenty saved** (15% of the share or more): every ball gets a live line.
-- **Less than that:** only wickets and sixes, about one ball in ten. The newest other balls go along in the same call, up to four in all.
+- **Less than that:** only wickets and sixes, about one ball in ten. The newest other balls go along in the same call, up to four in all. One that gets no answer is tried once more.
 - **Nothing saved:** the bank alone, until the next call is earned a few minutes later.
 
 Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does.

@@ -105,6 +105,7 @@ export class CommentaryWriter {
   private readonly gapMs: number;
   private lastCall = 0;
   private waiting: BallRow[] = [];
+  private readonly triedAgain = new WeakSet<BallRow>();
   private working: Promise<void> | null = null;
 
   constructor(options: {
@@ -170,7 +171,13 @@ export class CommentaryWriter {
       maxTokens: 100 * balls.length,
       timeoutMs: 8_000,
     });
-    if (!written) return;
+    if (!written) {
+      // Perhaps questions and chat took this minute's calls. A big moment gets one more chance.
+      const missed = balls.filter((ball) => isBigMoment(ball) && !this.triedAgain.has(ball));
+      for (const ball of missed) this.triedAgain.add(ball);
+      this.waiting.unshift(...missed);
+      return;
+    }
 
     const rows: { matchId: string; seq: number; text: string }[] = [];
     for (const { id, line } of written.lines) {

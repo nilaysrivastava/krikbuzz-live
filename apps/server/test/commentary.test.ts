@@ -361,6 +361,21 @@ describe('writing for a live match', () => {
     expect(events()).toHaveLength(2);
   });
 
+  test('a six that got no answer is tried once more, and an ordinary ball is not', async () => {
+    h.model.reply = () => {
+      throw new Error('503');
+    };
+    crowd.report('demo', 1);
+    await vi.waitFor(() => expect(crowd.isHere('demo')).toBe(true));
+    writer.add(ball({ seq: 30, runsBat: 1 }));
+    writer.add(ball({ seq: 31, runsBat: 6 }));
+    await writer.idle();
+    const events = h.model.requests.map(({ input }) =>
+      JSON.parse(input).map(({ event }: Json) => event),
+    );
+    expect(events).toEqual([['single', 'six'], ['six']]);
+  });
+
   test('a wicket is never left out for an ordinary ball', () => {
     const over = [0, 1, 2, 3, 4, 5, 6, 7].map((seq) =>
       ball({ seq, ...(seq === 0 && { runsBat: 6 }), ...(seq === 2 && { wicketKind: 'lbw' }) }),

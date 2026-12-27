@@ -23,6 +23,21 @@ describe('contract', () => {
     expect(await h.call('GET', '/api/health')).toEqual({ status: 200, body: { status: 'ok' } });
   });
 
+  test('a crowd opening the page never gets a match without its newest ball', async () => {
+    for (let i = 0; i < 8; i++) {
+      await h.bowl(1);
+      const newest = await lastSeq();
+      const answers: Json[][] = await Promise.all(Array.from({ length: 25 }, () => balls(0)));
+      for (const answer of answers) {
+        expect(answer.at(-1)?.seq).toBeGreaterThanOrEqual(newest);
+        expect(answer).toEqual(answers[0]);
+      }
+      // The same balls as asking for them the long way.
+      const [first] = answers[0] ?? [];
+      expect(answers[0]?.slice(1)).toEqual(await balls(first?.seq));
+    }
+  });
+
   test('the match list needs no login and includes the live demo', async () => {
     const { status, body } = await h.call('GET', '/api/matches');
     expect(status).toBe(200);

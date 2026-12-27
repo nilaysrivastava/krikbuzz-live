@@ -37,10 +37,11 @@ const schema = z.object({
   /** The most to spend on the language model in a day, in US dollars. */
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().max(50).default(1),
   /**
-   * Google's free tier gives each of its two models 500 requests a day. Some calls ask both, so this
-   * stays well below 1,000. The spares are not counted: they are for when Google lets us down.
+   * What we count on for free in a day: 500 requests to each of Google's two models, and about 900 to
+   * Cloudflare's, which takes over when those are gone. Some calls ask two models, so this stays well
+   * below the sum. Groq is not counted. It is kept for fans who are waiting.
    */
-  AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(800),
+  AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(1_500),
   /** The free tier allows 15. Staying below it means Google never has to refuse us. */
   AI_CALLS_PER_MINUTE: z.coerce.number().int().min(1).default(13),
   /** The commit this was built from. Shown on the page about how the app works. */

@@ -93,8 +93,8 @@ test('counts balls, and shows what the checks refused and what fans saw instead'
         instead: refusal.instead,
       });
       expect(status.feed).toMatchObject({ lastSeq: last?.seq, balls: 12, writtenLive: 1 });
-      expect(status.ai).toMatchObject({ calls: 0, limit: 800, pace: 'every ball' });
-      expect(status.ai.saved).toBeGreaterThanOrEqual(96);
+      expect(status.ai).toMatchObject({ calls: 0, limit: 1500, pace: 'every ball' });
+      expect(status.ai.saved).toBeGreaterThanOrEqual(180);
     },
     { timeout: 5_000, interval: 300 },
   );

@@ -10,13 +10,13 @@ Built for Round 2 of India AI Open, Full Stack Developer track.
 
 Three rules shaped everything: a ball reaches every fan within a second, no fan ever misses one, and no part that fails takes the match down with it.
 
-| What                                              | Measured on the live site, 27 Dec 2026                                      |
-| ------------------------------------------------- | --------------------------------------------------------------------------- |
-| A ball, from being saved to reaching 50 fans      | Median 122 ms, slowest 133 ms (890 deliveries, from GitHub's network)       |
-| Balls lost, repeated or out of order              | 0, also while a new version was being released                              |
-| Longest gap between two balls in an hour          | 2.51 s, with a release in that hour                                         |
-| Score on screen for a first-time visitor in India | 2.5 s, from a server in Sydney (it was 4.4 s before the last round of work) |
-| A fan who loses signal for 10 s                   | All missed balls back within a second. Try it: `/#behind`, Pull the plug    |
+| What                                              | Measured on the live site, 27 Dec 2026                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A ball, from being saved to reaching 50 fans      | Median 122 to 146 ms, slowest 670 ms (three runs, 2,568 deliveries, from GitHub's network) |
+| Balls lost, repeated or out of order              | 0, also while a new version was being released                                             |
+| Longest gap between two balls in an hour          | 2.51 s, with a release in that hour                                                        |
+| Score on screen for a first-time visitor in India | 2.5 s, from a server in Sydney (it was 4.4 s before the last round of work)                |
+| A fan who loses signal for 10 s                   | All missed balls back within a second. Try it: `/#behind`, Pull the plug                   |
 
 How it gets there:
 

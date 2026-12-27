@@ -1,5 +1,7 @@
 import { type FormEvent, useState } from 'react';
+import { toast } from 'sonner';
 import { messageOf } from '@/lib/api';
+import { DEMO_LOGIN } from '@/lib/demo-login';
 import { useSession } from '@/lib/session';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
@@ -12,18 +14,29 @@ export function LoginDialog() {
   const [busy, setBusy] = useState(false);
   const joining = mode === 'signup';
 
-  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const form = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+  async function go(how: typeof mode, form: Record<string, string>): Promise<boolean> {
     setBusy(true);
     setProblem(null);
     try {
-      await enter(mode, form);
+      await enter(how, form);
+      return true;
     } catch (error) {
       setProblem(messageOf(error));
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    void go(mode, Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>);
+  }
+  async function enterDemo(): Promise<void> {
+    if (!(await go('login', DEMO_LOGIN))) return;
+    toast.success('You are in, with every feature open', {
+      description: 'Your menu at the top right can make the next ball a six, a four or a wicket.',
+      duration: 9_000,
+    });
   }
   function swap(): void {
     setMode(joining ? 'login' : 'signup');
@@ -37,6 +50,23 @@ export function LoginDialog() {
       title={joining ? 'Join the stands' : 'Welcome back'}
       description={`${joining ? 'Make an account' : 'Log in'} ${asking ?? ''}.`}
     >
+      <section aria-label="Demo account" className="mb-5 grid gap-3 rounded-2xl bg-deep p-4">
+        <p className="leading-snug">
+          <b>Judging this app?</b>{' '}
+          <span className="text-mute">
+            This login opens every feature, for fans and for admins.
+          </span>
+        </p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+          <dt className="text-mute">Email</dt>
+          <dd className="font-semibold select-all">{DEMO_LOGIN.email}</dd>
+          <dt className="text-mute">Password</dt>
+          <dd className="font-semibold select-all">{DEMO_LOGIN.password}</dd>
+        </dl>
+        <Button disabled={busy} onClick={() => void enterDemo()}>
+          Enter with the demo account
+        </Button>
+      </section>
       <form key={mode} onSubmit={submit} className="grid gap-4">
         {joining && (
           <Field

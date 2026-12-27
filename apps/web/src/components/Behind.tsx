@@ -2,8 +2,10 @@ import { Crown, Database, Radio, Server, ShieldX, Smartphone } from 'lucide-reac
 import { type ReactNode, useEffect } from 'react';
 import { type Status, useBehind } from '@/lib/behind';
 import { cn } from '@/lib/utils';
+import { MATCH_ID } from '@/lib/which';
 import { Sheet } from '@/ui/sheet';
 import { Notice, Skeleton } from '@/ui/states';
+import { Plug } from './Plug';
 
 const REFRESH_MS = 3_000;
 const SOURCE = 'https://github.com/nilaysrivastava/krikbuzz-live';
@@ -41,6 +43,8 @@ function Inside() {
   return (
     <div className="grid gap-7">
       <Journey status={status} />
+      {/* Other matches can be over, and then there is nothing to miss. */}
+      {MATCH_ID === 'demo' && <Plug />}
       <Servers status={status} />
       <Models status={status} />
       <Refused status={status} />
@@ -61,15 +65,10 @@ function Inside() {
 
 /** The five stops of a ball. They light up one after another each time one arrives. */
 function Journey({ status: { servers, feed } }: { status: Status }) {
-  const delays = useBehind((behind) => behind.delays);
+  const { delays, missed } = useBehind();
   const latest = delays.at(-1);
   const leader = servers.find((server) => server.leader)?.name ?? 'One server';
   const typical = [...delays].sort((a, b) => a.ms - b.ms)[Math.floor(delays.length / 2)]?.ms;
-  // Numbers rise by one, so a jump is a ball that never came.
-  const missed = delays.reduce(
-    (sum, { seq }, index) => sum + (index === 0 ? 0 : seq - (delays[index - 1]?.seq ?? seq) - 1),
-    0,
-  );
   const stops: [typeof Server, string, string][] = [
     [Server, `${leader} bowls`, 'Only one server bowls. If it stops, the other takes over.'],
     [Database, 'Postgres saves it', 'With the next number in line. Nothing is sent before this.'],

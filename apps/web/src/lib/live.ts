@@ -93,6 +93,10 @@ export type LiveEventMap = {
   reactions: { counts: ReactionCounts };
   /** Every new ball as it arrives, before anything is done with it. Not those being replayed. */
   ball: Ball;
+  /** A ball we missed, sent again after we came back. */
+  replayed: Ball;
+  /** The server has let us in. `lastSeq` is its newest ball, and everything up to it follows. */
+  hello: { from: number; lastSeq: number };
 };
 export function onLive<K extends keyof LiveEventMap>(
   type: K,
@@ -198,14 +202,14 @@ const connection = new LiveConnection({
         if (message.watching) useLive.setState({ watching: message.watching });
         // The page was opened offline, so it has not had these yet.
         if (!useLive.getState().info) void useLive.getState().load();
-        return;
+        break;
       case 'gap':
         latest = null;
         return;
       case 'ball':
-        if (message.seq > replayUntil) {
-          liveEvents.dispatchEvent(new CustomEvent('ball', { detail: message }));
-        }
+        liveEvents.dispatchEvent(
+          new CustomEvent(message.seq > replayUntil ? 'ball' : 'replayed', { detail: message }),
+        );
         return onBall(message);
       case 'commentary':
         return addLine(message.ballSeq, message.text);
@@ -218,6 +222,9 @@ const connection = new LiveConnection({
     liveEvents.dispatchEvent(new CustomEvent(message.type, { detail: message }));
   },
 });
+
+/** For the page about how the app works, where fans can see what a lost signal does. */
+export const cutConnection = (ms: number): void => connection.cut(ms);
 
 function saveNow(): void {
   // The newest, not the one on show: a ball in the air has still been bowled.

@@ -23,6 +23,8 @@ export class LiveConnection {
   private socket: WebSocket | null = null;
   private attempts = 0;
   private lastHeard = 0;
+  /** No connection before this time, because the fan pulled the plug. */
+  private cutUntil = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private watch: ReturnType<typeof setInterval> | undefined;
   private stopped = true;
@@ -64,16 +66,36 @@ export class LiveConnection {
     this.later();
   }
 
+  /** Drops the connection on purpose and stays away for a while, as a lost signal would. */
+  cut(ms: number): void {
+    if (this.stopped) return;
+    this.cutUntil = Date.now() + ms;
+    this.drop();
+    this.options.onStatus('offline');
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => {
+      this.cutUntil = 0;
+      this.attempts = 1;
+      this.connect();
+    }, ms);
+  }
+
+  private get isCut(): boolean {
+    return Date.now() < this.cutUntil;
+  }
+
   /** The network is back, or the fan has come back to the tab. Do not make them wait. */
   private readonly now = (): void => {
-    if (this.stopped || document.hidden) return;
+    if (this.stopped || this.isCut || document.hidden) return;
     if (this.socket && this.socket.readyState <= WebSocket.OPEN) return;
     clearTimeout(this.retry);
     this.connect();
   };
 
   /** The device says the network has gone, which is sooner than the socket would notice. */
-  private readonly lost = (): void => this.reconnect();
+  private readonly lost = (): void => {
+    if (!this.isCut) this.reconnect();
+  };
 
   private trouble(): ConnectionStatus {
     return this.attempts >= OFFLINE_AFTER || !navigator.onLine ? 'offline' : 'reconnecting';

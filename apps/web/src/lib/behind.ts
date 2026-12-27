@@ -10,6 +10,8 @@ interface BehindStore {
   error: string | null;
   /** How long each recent ball took from being saved to reaching this page, in milliseconds. */
   delays: { seq: number; ms: number }[];
+  /** Balls that never came, not even late. */
+  missed: number;
   load: () => Promise<void>;
   /** Works out how far this device's clock is from the server's. Without it, delays mean nothing. */
   setClock: () => Promise<void>;
@@ -23,6 +25,7 @@ export const useBehind = create<BehindStore>()((set) => ({
   status: null,
   error: null,
   delays: [],
+  missed: 0,
   load: async () => {
     try {
       set({ status: await api<Status>('GET', '/status'), error: null });
@@ -46,6 +49,16 @@ export const useBehind = create<BehindStore>()((set) => ({
     ahead = best;
   },
 }));
+
+let lastSeen = 0;
+/** Numbers rise by one, so a jump is a ball that never came. One sent again later fills its place. */
+function look({ seq }: { seq: number }): void {
+  const jump = seq - lastSeen - 1;
+  if (lastSeen > 0 && jump > 0) useBehind.setState(({ missed }) => ({ missed: missed + jump }));
+  lastSeen = Math.max(lastSeen, seq);
+}
+onLive('replayed', look);
+onLive('ball', look);
 
 onLive('ball', ({ seq, at }) => {
   if (ahead === null) return;

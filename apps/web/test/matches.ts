@@ -11,10 +11,10 @@ import { ballView } from '../../server/src/matches/views.ts';
 import type { Ball } from '../src/lib/match.ts';
 
 /**
- * Balls exactly as the server would send them, for two matches in a row. The win chance takes most of
+ * Balls exactly as the server would send them, for two matches in a row unless told otherwise. The win chance takes most of
  * the time, so tests that do not look at it ask for a rough one.
  */
-export function serverBalls(seed = 5, plays = 40): Ball[] {
+export function serverBalls(seed = 5, plays = 40, runs = [1, 2]): Ball[] {
   const random = seededRandom(seed);
   const sides = TEAMS.map(({ id, players }) => ({
     teamId: id,
@@ -22,7 +22,7 @@ export function serverBalls(seed = 5, plays = 40): Ball[] {
   }));
   const [home, away] = sides as [(typeof sides)[0], (typeof sides)[0]];
   const balls: Ball[] = [];
-  for (const run of [1, 2]) {
+  for (const run of runs) {
     let state = createMatch(run === 1 ? [home, away] : [away, home], 20);
     while (state.status === 'live') {
       const { ball, state: next } = applyDelivery(state, simulateDelivery(state, random));

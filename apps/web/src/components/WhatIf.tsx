@@ -12,6 +12,7 @@ import {
   firstThought,
   happened,
   ifItHadBeen,
+  momentOf,
   type Outlook,
 } from '@/lib/what-if';
 import { Button } from '@/ui/button';
@@ -50,8 +51,9 @@ export function WhatIf() {
 function Changed({ ball, balls, overs }: { ball: Ball; balls: Ball[]; overs: number }) {
   const real = happened(ball);
   const [change, setChange] = useState<Change>(() => firstThought(ball));
-  const was = useMemo(() => asItWas(balls, overs), [balls, overs]);
-  const would = useMemo(() => ifItHadBeen(change, balls, overs), [change, balls, overs]);
+  const now = useMemo(() => momentOf(balls, overs), [balls, overs]);
+  const was = useMemo(() => now && asItWas(now), [now]);
+  const would = useMemo(() => now && ifItHadBeen(change, now), [change, now]);
   if (!was || !would) return <p>This ball cannot be changed.</p>;
   return (
     <div className="grid grid-cols-1 gap-5">

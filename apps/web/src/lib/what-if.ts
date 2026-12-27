@@ -6,7 +6,7 @@ import {
   projectedScore,
   winChance,
 } from '@krikbuzz/engine';
-import { type Ball, openingState } from './match.ts';
+import { addBall, type Ball, openingState } from './match.ts';
 import { rebuild } from './saved.ts';
 
 /**
@@ -39,23 +39,32 @@ export function happened(ball: Ball): Change | null {
 export const firstThought = (ball: Ball): Change =>
   ball.wicket ? 'dot' : ball.runsBat >= 4 ? 'wicket' : 'six';
 
-/** The outlook after the last of these balls, as it was bowled. */
-export function asItWas(balls: Ball[], overs: number): Outlook | null {
-  const view = rebuild({ oversPerInnings: overs, balls });
-  return view && outlookOf(view.state, view.lastSeq);
+/** One ball, with the match just before and just after it. */
+export interface Moment {
+  ball: Ball;
+  before: MatchState;
+  after: MatchState;
 }
 
-/** The outlook if the last of these balls had gone differently. */
-export function ifItHadBeen(change: Change, balls: Ball[], overs: number): Outlook | null {
-  const last = balls.at(-1);
-  if (!last) return null;
-  const earlier = balls.slice(0, -1);
-  const before =
-    earlier.length === 0
-      ? openingState(last, overs)
-      : rebuild({ oversPerInnings: overs, balls: earlier })?.state;
-  if (!before) return null;
-  return outlookOf(applyDelivery(before, deliveryOf(change, last, before)).state, last.seq);
+/** The last of these balls. Slow late in a match, so work it out once for each ball. */
+export function momentOf(balls: Ball[], overs: number): Moment | null {
+  const ball = balls.at(-1);
+  if (!ball) return null;
+  const earlier =
+    balls.length > 1 ? rebuild({ oversPerInnings: overs, balls: balls.slice(0, -1) }) : null;
+  if (balls.length > 1 && !earlier) return null;
+  const now = addBall(earlier, ball, overs);
+  if (typeof now === 'string') return null;
+  return { ball, before: earlier?.state ?? openingState(ball, overs), after: now.state };
+}
+
+/** The outlook after the ball as it was bowled. */
+export const asItWas = ({ ball, after }: Moment): Outlook => outlookOf(after, ball.seq);
+
+/** The outlook if the ball had gone differently. Tests play out fewer finishes. */
+export function ifItHadBeen(change: Change, { ball, before }: Moment, plays?: number): Outlook {
+  const { state } = applyDelivery(before, deliveryOf(change, ball, before));
+  return outlookOf(state, ball.seq, plays);
 }
 
 function deliveryOf(change: Change, { bowler, speedKph }: Ball, before: MatchState): Delivery {
@@ -75,11 +84,11 @@ function deliveryOf(change: Change, { bowler, speedKph }: Ball, before: MatchSta
   };
 }
 
-function outlookOf(state: MatchState, seq: number): Outlook {
+function outlookOf(state: MatchState, seq: number, plays?: number): Outlook {
   const live = state.status === 'live';
   return {
     state,
-    chance: winChance(state, seq),
+    chance: winChance(state, seq, plays),
     total: live && state.innings.length === 1 ? Math.round(projectedScore(state, seq).runs) : null,
   };
 }

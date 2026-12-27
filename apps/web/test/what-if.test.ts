@@ -1,7 +1,6 @@
 import { currentInnings } from '@krikbuzz/engine';
 import { expect, test } from 'vitest';
 import type { Ball } from '../src/lib/match.ts';
-import { rebuild } from '../src/lib/saved.ts';
 import {
   asItWas,
   CHANGES,
@@ -9,13 +8,17 @@ import {
   firstThought,
   happened,
   ifItHadBeen,
+  momentOf,
 } from '../src/lib/what-if.ts';
 import { serverBalls } from './matches.ts';
 
-/** Two matches, with the win chance worked out as thoroughly as on the server. */
-const both = serverBalls(5, 1_000);
-const balls = both.filter((ball) => ball.run === 1);
-const upTo = (index: number) => balls.slice(0, index + 1);
+/** One match, with the win chance worked out as thoroughly as on the server. */
+const balls = serverBalls(5, 1_000, [1]);
+const at = (index: number, match = balls) => {
+  const moment = momentOf(match.slice(0, index + 1), 20);
+  if (!moment) throw new Error(`no moment at ${index}`);
+  return moment;
+};
 const find = (wanted: (ball: Ball) => unknown) => {
   const index = balls.findIndex(wanted);
   expect(index, 'the match has such a ball').toBeGreaterThanOrEqual(0);
@@ -23,23 +26,22 @@ const find = (wanted: (ball: Ball) => unknown) => {
 };
 /** Everything the shot does not decide, so that a real six and an imagined one can be compared. */
 const scoreOf = (index: number, change: Change) => {
-  const state = ifItHadBeen(change, upTo(index), 20)?.state;
-  if (!state) throw new Error('no outlook');
+  const { state } = ifItHadBeen(change, at(index), 1);
   const { runs, wickets, legalBalls, strikerId, nonStrikerId } = currentInnings(state);
   return { runs, wickets, legalBalls, strikerId, nonStrikerId };
 };
 
 test('for a ball left as it was, the chance is exactly the one the server sent', () => {
   for (let index = 0; index < balls.length; index += 17) {
-    expect(asItWas(upTo(index), 20)?.chance, `ball ${index + 1}`).toEqual(balls[index]?.winChance);
+    expect(asItWas(at(index)).chance, `ball ${index + 1}`).toEqual(balls[index]?.winChance);
   }
-  expect(asItWas(balls, 20)?.chance).toEqual(balls.at(-1)?.winChance);
+  expect(asItWas(at(balls.length - 1)).chance).toEqual(balls.at(-1)?.winChance);
 });
 
 test('choosing what really happened gives the real match', () => {
   for (const change of CHANGES.filter((one) => one !== 'wicket')) {
     const index = find((ball) => happened(ball) === change);
-    expect(ifItHadBeen(change, upTo(index), 20)?.chance).toEqual(balls[index]?.winChance);
+    expect(ifItHadBeen(change, at(index)).chance).toEqual(balls[index]?.winChance);
   }
 });
 
@@ -64,8 +66,7 @@ test('a dropped catch keeps the batter in, and helps their side', () => {
     if (!ball.wicket || ball.wicket.kind === 'runout') return;
     wickets += 1;
     const out = ball.wicket.batter.id;
-    const { state, chance } = ifItHadBeen('dot', upTo(index), 20) ?? {};
-    if (!state || !chance) throw new Error('no outlook');
+    const { state, chance } = ifItHadBeen('dot', at(index));
     const innings = state.innings[ball.innings - 1];
     expect(innings?.batters[out]?.out).toBeNull();
     const side = innings?.battingTeamId ?? '';
@@ -77,29 +78,40 @@ test('a dropped catch keeps the batter in, and helps their side', () => {
 });
 
 test('works for every kind of ball: the first, a wide, a free hit, and the last', () => {
-  const freeHit = both.filter((ball) => ball.run === 2 || ball.run === 1);
+  const both = serverBalls(5, 1);
+  const kinds: ((ball: Ball, index: number, match: Ball[]) => unknown)[] = [
+    (_, index) => index === 0,
+    (_, index, match) => index === match.length - 1,
+    (ball) => ball.extras?.type === 'wide',
+    (ball) => ball.extras?.type === 'noball',
+    // The free hit.
+    (ball, index, match) => !ball.extras && match[index - 1]?.extras?.type === 'noball',
+    (ball) => ball.extras?.type === 'legbye',
+    (ball) => ball.wicket,
+  ];
+  let freeHits = 0;
   for (const run of [1, 2]) {
-    const match = freeHit.filter((ball) => ball.run === run);
-    match.forEach((ball, index) => {
-      const special =
-        index === 0 || index === match.length - 1 || ball.extras || match[index - 1]?.extras;
-      if (!special) return;
+    const match = both.filter((ball) => ball.run === run);
+    for (const kind of kinds) {
+      const index = match.findIndex(kind);
+      if (index < 0) continue;
+      const moment = at(index, match);
+      if (currentInnings(moment.before).freeHit) freeHits += 1;
       for (const change of CHANGES) {
-        const outlook = ifItHadBeen(change, match.slice(0, index + 1), 20);
-        const sum = Object.values(outlook?.chance ?? {}).reduce((a, b) => a + b, 0);
+        const sum = Object.values(ifItHadBeen(change, moment, 10).chance).reduce((a, b) => a + b);
         expect(sum, `${change} at ${index}`).toBe(100);
       }
-    });
+    }
   }
-  expect(both.some((ball) => ball.extras?.type === 'noball')).toBe(true);
+  expect(freeHits).toBeGreaterThan(0);
 });
 
 test('says where the first innings is heading, and nothing once it is over', () => {
   const first = find((ball) => ball.innings === 1 && ball.over === 10);
-  const total = ifItHadBeen('six', upTo(first), 20)?.total ?? 0;
+  const total = ifItHadBeen('six', at(first)).total ?? 0;
   expect(total).toBeGreaterThan(balls[first]?.score.runs ?? 0);
-  expect(total).toBeGreaterThanOrEqual(ifItHadBeen('wicket', upTo(first), 20)?.total ?? 999);
-  expect(ifItHadBeen('six', upTo(find((ball) => ball.innings === 2)), 20)?.total).toBeNull();
+  expect(total).toBeGreaterThanOrEqual(ifItHadBeen('wicket', at(first)).total ?? 999);
+  expect(ifItHadBeen('six', at(find((ball) => ball.innings === 2))).total).toBeNull();
 });
 
 test('starts with the question fans argue about, and never with what happened', () => {
@@ -108,8 +120,7 @@ test('starts with the question fans argue about, and never with what happened', 
 });
 
 test('gives nothing for a match it cannot rebuild', () => {
-  expect(rebuild({ oversPerInnings: 20, balls: balls.slice(40, 60) })).toBeNull();
-  expect(ifItHadBeen('six', balls.slice(40, 60), 20)).toBeNull();
-  expect(asItWas([], 20)).toBeNull();
-  expect(ifItHadBeen('six', [], 20)).toBeNull();
+  expect(momentOf(balls.slice(40, 60), 20)).toBeNull();
+  expect(momentOf(balls.slice(60, 61), 20)).toBeNull();
+  expect(momentOf([], 20)).toBeNull();
 });

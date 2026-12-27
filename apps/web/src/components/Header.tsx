@@ -83,17 +83,14 @@ function Account({ name, admin }: { name: string; admin: boolean }) {
         <DropdownMenu.Trigger asChild>
           <Button
             look="outline"
-            // Holds what is on show, so that saying "click MA" works too.
-            aria-label={`${name} (${initialsOf(name)}), your menu`}
             className="max-w-40 bg-deep/80 max-sm:size-11 max-sm:rounded-full max-sm:px-0"
           >
             {/* A phone has room for the initials only. */}
             <span aria-hidden="true" className="sm:hidden">
               {initialsOf(name)}
             </span>
-            <span aria-hidden="true" className="truncate max-sm:hidden">
-              {name}
-            </span>
+            <span className="truncate max-sm:sr-only">{name}</span>
+            <span className="sr-only">, your menu</span>
           </Button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

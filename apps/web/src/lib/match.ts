@@ -76,7 +76,8 @@ export function hasClosed(shown: MatchView, newest: MatchView): boolean {
   );
 }
 
-function openingState(first: Ball, oversPerInnings: number): MatchState {
+/** Before anything was bowled. The first ball says who bats and who bowls. */
+export function openingState(first: Ball, oversPerInnings: number): MatchState {
   const side = (teamId: string) => ({
     teamId,
     playerIds: teamById(teamId).players.map((player) => player.id),

@@ -12,6 +12,7 @@ import { soundOf } from '@/lib/sound';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Commentary, useLine } from './Commentary';
+import { WhatIfButton } from './WhatIf';
 
 /** Time to read the line once the ball has landed. */
 const READ_MS = 2_700;
@@ -157,6 +158,10 @@ function Player({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
             </p>
           </div>
           <div className="flex gap-2">
+            {/* Not while the ball is in the air, which would give it away. */}
+            {landed && (
+              <WhatIfButton ball={ball} before={onClose} className="bg-deep/70 text-ink" />
+            )}
             <Button
               look="quiet"
               aria-label="Share this ball"

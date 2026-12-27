@@ -13,6 +13,7 @@ import { bestZone, type Race, racesOf, shotsByBatter, turningPoints } from '@/li
 import { cn } from '@/lib/utils';
 import { Notice, Skeleton } from '@/ui/states';
 import { Commentary } from './Commentary';
+import { WhatIfButton } from './WhatIf';
 
 /** How the match has gone, in four pictures. All of it is worked out from the balls on the page. */
 export function Story() {
@@ -89,7 +90,7 @@ function TurningPoints({
   return (
     <ol className="grid gap-1">
       {turns.map(({ ball, index, to, by }, place) => (
-        <li key={ball.seq}>
+        <li key={ball.seq} className="grid grid-cols-[1fr_auto] items-center gap-1">
           <button
             type="button"
             onClick={() => play([ball])}
@@ -114,6 +115,7 @@ function TurningPoints({
               className="size-5 text-mute transition-colors group-hover:text-ink"
             />
           </button>
+          <WhatIfButton ball={ball} className="bg-panel px-2.5 text-ink" />
         </li>
       ))}
     </ol>

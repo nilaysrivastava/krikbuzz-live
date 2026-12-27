@@ -43,7 +43,8 @@ export function serverBalls(seed = 5, plays = 40): Ball[] {
           scoreRuns: ball.scoreAfter.runs,
           scoreWickets: ball.scoreAfter.wickets,
           scoreLegalBalls: ball.scoreAfter.legalBalls,
-          winChance: winChance(state, balls.length, plays)[state.sides[0].teamId] ?? 50,
+          // Seeded with the ball's own number, as on the server.
+          winChance: winChance(state, balls.length + 1, plays)[state.sides[0].teamId] ?? 50,
           createdAt: new Date(0),
         } as BallRow),
       );

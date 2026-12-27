@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built today. It grows with each step.
+How the app is built, and why. The goal is simple to say: every ball reaches every fan within a second, nobody misses one, and nothing that fails can stop the match.
 
 ```
      Fans: the page, HTTPS /api/*  and  WebSocket /ws
@@ -183,7 +183,7 @@ Fans' words are sent as data, apart from our instructions. No name, email or id 
 A ball every 2.5 seconds is about 34,500 a day, so an open-ended bill is a real risk.
 
 - Commentary and innings highlights are requested only while someone is watching or using the API.
-- The free tier allows 15 calls a minute, and we use 13. We count on 800 calls a day, not 1,000, because some calls ask both models. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
+- The free tier allows 15 calls a minute, and we use 13. We count on 1,500 calls a day: 1,000 from Google and about 900 from Cloudflare, less a margin because some calls ask two models. Commentary may take 7 of them, and fewer when fans are chatting and asking. So its calls are spaced out, and the three or four balls bowled meanwhile are written together.
 - A daily budget of money is shared by both copies through Postgres. Commentary stops at 60% of it, summaries at 80%, and questions and moderation at 100%.
 - The day's calls are shared out, as described below.
 - A limit on calls per minute is shared through Redis. A feature that finds no room does not wait. It uses its version written in code.
@@ -199,7 +199,7 @@ Now background work earns its calls (`ai/allowance.ts`). Commentary's share is 6
 - **Less than that:** only wickets and sixes, about one ball in ten. The newest other balls go along in the same call, up to four in all. One that gets no answer is tried once more.
 - **Nothing saved:** the bank alone, until the next call is earned a few minutes later.
 
-Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does. The spares are not part of these 800 calls. They are there for the day Google lets us down.
+Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does. Groq's calls are not part of the 1,500. They are for fans who are waiting.
 
 We considered a fixed number of calls an hour. That is simpler, but it throws away what a quiet hour did not use, and most fans arrive after a quiet hour.
 
@@ -228,6 +228,18 @@ Each copy announces itself over Redis every two seconds, so either copy can list
 ### The page works the score out for itself
 
 The browser runs the same engine as the server. It adds up the balls it receives, then compares its score with the one sent with each ball. If they ever disagree, or a `seq` is missing, it throws its copy away and asks for the match again. So a wrong score is never shown, and live updates need only the balls.
+
+### The page does not wait in line
+
+Opening the page from India means talking to a server in Sydney, and one trip there and back takes about 0.24 seconds. A new visitor needs several, so what counts is how many trips have to wait for each other.
+
+At first they all did: page, then scripts, then match details, then live connection, then every ball so far. The score showed after 4.4 seconds. Now `index.html` asks for the match at the same time as the scripts, so both are there when the page starts, and the score shows after 2.5. The match so far comes over HTTP, where it is compressed: 18 KB instead of the 153 KB that the live connection would send. The live connection then only brings what is new.
+
+It is a shortcut and nothing more. If that request fails, the live connection replays the match from the first ball, as before.
+
+### A crowd costs one piece of work
+
+Everyone who opens the page asks for the same match, and fans arrive together: at the start, or when an alert goes out. So that answer is read from the database and written out once for each ball, and everybody who asks in the meantime shares it (`shared.ts`). The number of the newest ball is part of its name. A new ball therefore always makes a new answer, and nobody can be given a match without it. A test lets 25 fans ask at once after each of eight balls.
 
 ### The score waits for the shot
 
@@ -317,7 +329,7 @@ Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the media
 - **A forgotten password cannot be reset.** That needs a service that sends email, and the brief does not ask for one.
 - **Signup reveals that an email is taken.** Hiding it needs email verification, which the required API does not allow for. Login does not reveal it.
 - **If Redis is down, the general request limit is off.** The alternative is refusing every fan. Limits on chat, sign-ups and wrong passwords carry on, counted by each copy for itself.
-- **The admin login is public,** so that judges can use it. All it can do is start a match and choose the next ball. It cannot stop the demo, read anything private or change anyone's role.
+- **The admin login is public,** so that everyone can try every feature. It is on the login page too. It can start the second match, choose the next ball and remove chat messages. It cannot stop the demo, read anything private or change anyone's role, and nobody can change its password.
 - **The AI check on chat has limits.** On the free tier, a busy chat can use up the calls of a minute or a day. Then the rules decide alone, and they miss some disguises, such as upside-down text.
 - **Changing the server's secret turns off alerts** that are already on, because the signing key changes with it. They last about ten minutes at most.
 - **Ask the match covers about 33 topics.** Anything else is refused, even if the balls could answer it. A refusal is better than a wrong number.

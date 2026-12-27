@@ -6,6 +6,41 @@ A live cricket match centre. A simulated match with id `demo` is always being pl
 
 Built for Round 2 of India AI Open, Full Stack Developer track.
 
+## System design: fast, and never wrong
+
+Three rules shaped everything: a ball reaches every fan within a second, no fan ever misses one, and no part that fails takes the match down with it.
+
+| What                                              | Measured on the live site, 27 Dec 2026                                      |
+| ------------------------------------------------- | --------------------------------------------------------------------------- |
+| A ball, from being saved to reaching 50 fans      | Median 122 ms, slowest 133 ms (890 deliveries, from GitHub's network)       |
+| Balls lost, repeated or out of order              | 0, also while a new version was being released                              |
+| Longest gap between two balls in an hour          | 2.51 s, with a release in that hour                                         |
+| Score on screen for a first-time visitor in India | 2.5 s, from a server in Sydney (it was 4.4 s before the last round of work) |
+| A fan who loses signal for 10 s                   | All missed balls back within a second. Try it: `/#behind`, Pull the plug    |
+
+How it gets there:
+
+| Technique                            | What it does here                                                                        | Where                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------ |
+| Event log as the only truth          | Balls are numbered and never changed. Every score is worked out from them                | `matches/store.ts`       |
+| One transaction per ball             | Ball, score and match state are saved together or not at all                             | `simulator/play-ball.ts` |
+| Leader election with failover        | One copy bowls. If it dies, the other takes over from the last saved ball                | `cluster/leader.ts`      |
+| Redis pub/sub                        | Passes each ball to both copies, which send it on to their fans                          | `live/bus.ts`            |
+| Self-healing feed                    | A jump in the numbers, or silence, makes a copy fetch what is missing from Postgres      | `live/room.ts`           |
+| Replay from memory                   | The last 1,500 balls are kept in memory, so reconnecting fans do not touch the database  | `live/room.ts`           |
+| Write once, send to all              | A ball is turned into text once, not once per fan                                        | `live/room.ts`           |
+| Request coalescing                   | A crowd that opens the page at once costs one database query for each ball               | `shared.ts`              |
+| Backpressure                         | A fan who cannot keep up is let go at 256 KB, and catches up on return                   | `live/client.ts`         |
+| Bulkheads                            | The match has its own database connections, so a flood of requests does not delay a ball | `index.ts`               |
+| Sliding-window limits in Redis       | One limit for both copies, on chat, sign-ups, passwords and AI calls                     | `limits.ts`              |
+| Circuit breakers and hedged requests | Five AI models from three companies. A slow one gets company, a broken one is skipped    | `ai/backup.ts`           |
+| Idempotent scoring                   | Scoring an over twice gives nobody extra points                                          | `predictions/`           |
+| Work moved to the phone              | The page works out the score, charts and replays itself, and checks its score with ours  | `apps/web/src/lib/`      |
+| Parallel loading                     | The match is asked for while the scripts are on their way, in one compressed answer      | `lib/so-far.ts`          |
+| Offline first                        | The page and the last scorecard open without a connection                                | `public/sw.js`           |
+
+The reasons behind each choice, and what would break first at 100,000 fans, are in [ARCHITECTURE.md](ARCHITECTURE.md). Every push to GitHub starts the production setup, kills one of the two copies while 50 fans watch, and fails unless all of them get every ball in time.
+
 ## Run it
 
 You need Node 22.18 or newer. Nothing else: the dev script brings its own Postgres.

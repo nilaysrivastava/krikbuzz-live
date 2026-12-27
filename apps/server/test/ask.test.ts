@@ -1,6 +1,6 @@
 import { runRate, TEAMS } from '@krikbuzz/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { IDEAS } from '../../web/src/lib/ideas.ts';
+import { HINDI_IDEA, IDEAS } from '../../web/src/lib/ideas.ts';
 import { TRY_THESE } from '../src/ask/routes.ts';
 import { TOPIC_NAMES } from '../src/ask/topics.ts';
 import { understand } from '../src/ask/understand.ts';
@@ -206,7 +206,8 @@ describe('reading a question with rules', () => {
   });
 
   test('understands every question that the page suggests', () => {
-    for (const idea of [...IDEAS, ...TRY_THESE]) expect(understand(idea), idea).not.toBeNull();
+    for (const idea of [...IDEAS, HINDI_IDEA, ...TRY_THESE])
+      expect(understand(idea), idea).not.toBeNull();
   });
 
   test('gives up on anything it does not fully understand', () => {

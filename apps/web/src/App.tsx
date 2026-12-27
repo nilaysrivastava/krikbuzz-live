@@ -2,6 +2,7 @@ import {
   Activity,
   CircleQuestionMark,
   ClipboardList,
+  Compass,
   MessageCircle,
   Radio,
   Target,
@@ -30,6 +31,8 @@ import { Season } from './components/Season';
 import { Stage } from './components/Stage';
 import { Story } from './components/Story';
 import { Summary } from './components/Summary';
+import { Tour, TourOffer } from './components/Tour';
+import { WhatIf } from './components/WhatIf';
 import { WinChance } from './components/WinChance';
 import { useLive } from './lib/live';
 import { useSession } from './lib/session';
@@ -80,6 +83,14 @@ export function App() {
           </div>
         )}
         <OfflineNotice />
+        {view && (
+          <TourOffer
+            className={cn(
+              'px-4 pt-3 lg:col-span-3 lg:mx-auto lg:w-[560px]',
+              tab !== 'live' && 'max-lg:hidden',
+            )}
+          />
+        )}
         {view && (
           <CheerBar
             className={cn(
@@ -201,11 +212,19 @@ export function App() {
         >
           <Activity aria-hidden="true" className="size-4" /> Behind the scenes
         </a>
+        <a
+          href="/#tour"
+          className="inline-flex min-h-11 items-center gap-2 font-semibold text-ink underline underline-offset-4"
+        >
+          <Compass aria-hidden="true" className="size-4" /> Take the tour
+        </a>
         <span>An invented match with invented players, bowled by our own simulator.</span>
       </footer>
+      <Tour />
       <Behind open={behind} onClose={() => setTab(tab)} />
       <LoginDialog />
       <Reel />
+      <WhatIf />
       <Announcer />
       <Toaster theme="dark" position="top-center" richColors style={{ fontFamily: 'inherit' }} />
     </MotionConfig>
@@ -253,8 +272,8 @@ function useTab(): [Tab, (tab: Tab) => void] {
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const follow = () => {
-      // That page opens over this one, which stays as it was.
-      if (location.hash === '#behind' || read() === tab) return;
+      // Those open over this page, which stays as it was.
+      if (['#behind', '#tour'].includes(location.hash) || read() === tab) return;
       setTab(read());
       window.scrollTo(0, 0);
     };

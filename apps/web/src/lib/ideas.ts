@@ -7,3 +7,9 @@ export const IDEAS = [
   'Who has the most wickets?',
   'Longest six?',
 ];
+
+/**
+ * Asked by the tour: "Who has made the most runs?" In English letters, so that our own rules can
+ * read it. The tour must work even when no AI does.
+ */
+export const HINDI_IDEA = 'Sabse zyada run kisne banaye?';

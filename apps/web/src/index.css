@@ -42,6 +42,13 @@ button:disabled {
   outline: 3px solid var(--color-lamp);
   outline-offset: 2px;
 }
+/* The part of the page the tour is talking about. */
+[data-lit] {
+  scroll-margin-top: 12px;
+  border-radius: 16px;
+  outline: 3px solid var(--color-lamp);
+  outline-offset: -3px;
+}
 @utility numerals {
   font-family: var(--font-num);
   font-weight: 700;

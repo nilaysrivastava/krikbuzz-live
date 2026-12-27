@@ -1,6 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
+const key = z
+  .string()
+  .trim()
+  .regex(/^[\w.-]*$/, 'does not look like a key')
+  .transform((key) => key || undefined)
+  .optional();
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('0.0.0.0'),
@@ -13,18 +20,25 @@ const schema = z.object({
   SIM_SECRET: z.string().min(32),
   /** The brief asks for a ball at least every 3 seconds, so this may never be set higher. */
   BALL_INTERVAL_MS: z.coerce.number().int().min(10).max(3000).default(2500),
-  /** Without it, every AI feature uses its version written in code. Compose passes it as ''. */
-  GEMINI_API_KEY: z
-    .string()
-    .trim()
-    .regex(/^[\w.-]*$/, 'does not look like a key')
-    .transform((key) => key || undefined)
-    .optional(),
+  /**
+   * Keys for the language models. The app works with any of them, or with none: then every AI feature
+   * uses its version written in code. Compose passes the missing ones as ''.
+   */
+  GEMINI_API_KEY: key,
+  GROQ_API_KEY: key,
+  CLOUDFLARE_API_TOKEN: key,
+  /** Part of the address we call, so it may hold nothing but its 32 letters and digits. */
+  CLOUDFLARE_ACCOUNT_ID: key.pipe(
+    z
+      .string()
+      .regex(/^[0-9a-f]{32}$/, 'does not look like an account ID')
+      .optional(),
+  ),
   /** The most to spend on the language model in a day, in US dollars. */
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().max(50).default(1),
   /**
-   * The free tier gives each of our two models 500 requests a day. Some calls ask both, so this stays
-   * well below 1,000.
+   * Google's free tier gives each of its two models 500 requests a day. Some calls ask both, so this
+   * stays well below 1,000. The spares are not counted: they are for when Google lets us down.
    */
   AI_CALLS_PER_DAY: z.coerce.number().int().min(1).default(800),
   /** The free tier allows 15. Staying below it means Google never has to refuse us. */
@@ -53,6 +67,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // Names and reasons only. The values could be secrets.
     const problems = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid configuration:\n${problems.join('\n')}`);
+  }
+  const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = parsed.data;
+  if (Boolean(token) !== Boolean(account)) {
+    throw new Error('CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID only work together.');
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.SIM_SECRET.includes(DEV_MARKER)) {
     throw new Error('SIM_SECRET is the public development value. Generate a private one.');

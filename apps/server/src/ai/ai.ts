@@ -68,8 +68,11 @@ export class Ai {
   private readonly log: FastifyBaseLogger;
   private readonly limits: AiLimits;
   private readonly lastMinute: SlidingWindow;
-  private failures = 0;
-  private restUntil = 0;
+  /** Kept apart, so that commentary finding no model does not switch off questions too. */
+  private readonly trouble = {
+    urgent: { failures: 0, restUntil: 0 },
+    calm: { failures: 0, restUntil: 0 },
+  };
 
   constructor(options: {
     model: Model | null;
@@ -91,19 +94,23 @@ export class Ai {
     });
   }
 
-  get ready(): boolean {
-    return this.model !== null && Date.now() >= this.restUntil;
+  /** Whether it makes sense to ask, for work a fan is waiting for or for work in the background. */
+  ready(kind: 'urgent' | 'calm'): boolean {
+    return this.model !== null && Date.now() >= this.trouble[kind].restUntil;
   }
 
   async run<T>(job: Job<T>): Promise<T | null> {
     const { model } = this;
-    if (!model || !this.ready) return null;
     const { feature, instructions, input, maxTokens, timeoutMs, urgent = false } = job;
+    const kind = urgent ? 'urgent' : 'calm';
+    if (!model || !this.ready(kind)) return null;
+    const trouble = this.trouble[kind];
     const started = Date.now();
     // If no reply comes, we may still be charged, so count the most it could have cost.
     let used = { inputTokens: (instructions.length + input.length) / 3, outputTokens: maxTokens };
     let problem: unknown = null;
     let result: T | null = null;
+    let by: Pick<Model, 'name' | 'price'> = model;
     try {
       if (!(await this.canAfford(feature))) return null;
       // Shared by all servers. Nobody waits for a free place: the caller has another way.
@@ -123,7 +130,8 @@ export class Ai {
         wait(timeoutMs + 100, null, { ref: false }),
       ]);
       if (!reply) throw new Error('The model did not answer in time');
-      this.failures = 0;
+      trouble.failures = 0;
+      if (reply.by) by = reply.by;
       used = { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens };
       const checked = job.schema.safeParse(reply.output);
       if (checked.success) result = checked.data;
@@ -136,23 +144,24 @@ export class Ai {
         // The model is fine. Counting this would let one person switch it off for everybody.
         result = job.ifRefused ?? null;
       } else if (err instanceof ModelError && err.reason === 'busy') {
-        this.rest(feature, Math.min(Math.max(err.retryAfterMs, REST_MS), LONGEST_REST_MS));
+        this.rest(kind, Math.min(Math.max(err.retryAfterMs, REST_MS), LONGEST_REST_MS));
       } else {
-        this.failures += 1;
-        if (this.failures >= TOO_MANY_FAILURES) this.rest(feature, REST_MS);
+        trouble.failures += 1;
+        if (trouble.failures >= TOO_MANY_FAILURES) this.rest(kind, REST_MS);
       }
     }
     const ms = Date.now() - started;
-    if (problem) this.log.warn({ err: problem, feature, ms }, 'No use from the model');
-    else this.log.debug({ feature, ms, ...used }, 'Model answered');
-    await this.record(feature, model, used, problem !== null);
+    if (problem)
+      this.log.warn({ err: problem, feature, ms, model: by.name }, 'No use from the model');
+    else this.log.debug({ feature, ms, model: by.name, ...used }, 'Model answered');
+    await this.record(feature, by.price, used, problem !== null);
     return result;
   }
 
-  private rest(feature: Feature, restMs: number): void {
-    this.failures = 0;
-    this.restUntil = Date.now() + restMs;
-    this.log.error({ feature, restMs }, 'Leaving the model alone for a while');
+  private rest(kind: 'urgent' | 'calm', restMs: number): void {
+    // Changed in place, because calls still on their way hold on to it.
+    Object.assign(this.trouble[kind], { failures: 0, restUntil: Date.now() + restMs });
+    this.log.error({ kind, restMs }, 'Leaving the model alone for a while');
   }
 
   /** What commentary can afford right now. */
@@ -178,7 +187,7 @@ export class Ai {
 
   private async record(
     feature: Feature,
-    { price }: Model,
+    price: Model['price'],
     { inputTokens, outputTokens }: { inputTokens: number; outputTokens: number },
     failed: boolean,
   ): Promise<void> {

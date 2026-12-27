@@ -42,6 +42,7 @@ function Inside() {
     <div className="grid gap-7">
       <Journey status={status} />
       <Servers status={status} />
+      <Models status={status} />
       <Refused status={status} />
       <p className="text-sm text-mute">
         Every line of code is public.{' '}
@@ -182,6 +183,55 @@ function Servers({ status: { servers } }: { status: Status }) {
     </section>
   );
 }
+
+/** Which AI answers right now, and who takes over if it cannot. */
+function Models({ status: { servers } }: { status: Status }) {
+  // Each server keeps its own list. The one that bowls asks the most, so its view counts.
+  const models = (servers.find(({ leader }) => leader) ?? servers[0])?.models ?? [];
+  if (models.length < 2) return null;
+  const companies = new Set(models.map(({ name }) => name.split(' ')[0])).size;
+  // Commentary is most of the work, so the first that may write it is the busy one.
+  const active = models.find(({ resting, onlyIfUrgent }) => !resting && !onlyIfUrgent)?.name;
+  const answeredBy = (name: string) =>
+    servers
+      .flatMap((server) => server.models)
+      .reduce((sum, model) => sum + (model.name === name ? model.answered : 0), 0);
+  return (
+    <section aria-label="AI models">
+      <h3 className="text-lg font-extrabold">Which AI answers</h3>
+      <p className="mb-3 text-mute">
+        {`${models.length} models from ${companies === 1 ? 'one company' : `${companies} companies`}, asked in this order. If one is down, slow or out of free calls, the next takes over by itself.`}
+      </p>
+      <ol className="grid gap-1.5">
+        {models.map(({ name, resting, onlyIfUrgent }) => (
+          <li
+            key={name}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-panel px-3.5 py-2.5"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-2.5 shrink-0 rounded-full',
+                resting ? 'bg-out' : name === active ? 'bg-team' : 'bg-mute',
+              )}
+            />
+            <span className="min-w-0 flex-1 break-words">
+              <b>{name}</b>
+              {onlyIfUrgent && (
+                <span className="block text-sm text-mute">Kept for questions and chat</span>
+              )}
+            </span>
+            <span className="text-sm text-mute tabular-nums">
+              {`${resting ? 'Resting' : name === active ? 'Working' : 'Standing by'}, ${replies(answeredBy(name))}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const replies = (count: number) => (count === 1 ? '1 reply' : `${count} replies`);
 
 function Refused({ status: { refused, ai, feed } }: { status: Status }) {
   const used = Math.min(100, Math.round((ai.calls / ai.limit) * 100));

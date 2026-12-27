@@ -62,7 +62,7 @@ export function Chat() {
     <div className="grid h-[max(330px,calc(100svh-326px))] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 lg:h-[540px]">
       <div>
         <h2 className="text-lg font-extrabold">Fan chat</h2>
-        <p className="text-mute">Be kind. Google’s AI may check messages.</p>
+        <p className="text-mute">Be kind. AI from Google, Cloudflare or Groq may check messages.</p>
       </div>
       {error ? (
         <Notice onRetry={() => void load()}>{error}</Notice>

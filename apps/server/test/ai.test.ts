@@ -47,9 +47,42 @@ test('gives back a reply of the right shape, and records what it cost', async ()
   expect(model.requests[0]?.schema).toMatchObject({ type: 'object', required: ['word'] });
 });
 
+test('commentary finding no model does not switch off questions, or the other way round', async () => {
+  const fan = { ...job(), urgent: true };
+  model.reply = () => {
+    throw new ModelError('busy', 'Every model is resting', { retryAfterMs: 60_000 });
+  };
+  await ai.run(job('commentary'));
+  expect(ai.ready('calm')).toBe(false);
+  expect(ai.ready('urgent')).toBe(true);
+  model.reply = () => ({ word: 'hello' });
+  expect(await ai.run(job('commentary'))).toBeNull();
+  expect(await ai.run(fan)).toEqual({ word: 'hello' });
+
+  const other = aiWith(model, h.sql, h.config);
+  model.reply = () => {
+    throw new Error('503');
+  };
+  for (let i = 0; i < 4; i++) await other.run(fan);
+  expect(other.ready('urgent')).toBe(false);
+  expect(other.ready('calm')).toBe(true);
+});
+
+test('charges what the model that answered costs, not the first one on the list', async () => {
+  const spare = { name: 'spare', price: { input: 0.1, output: 0.2 } };
+  vi.spyOn(model, 'generate').mockResolvedValue({
+    output: { word: 'hello' },
+    inputTokens: 100,
+    outputTokens: 10,
+    by: spare,
+  });
+  expect(await ai.run(job())).toEqual({ word: 'hello' });
+  expect(await usage()).toMatchObject({ calls: 1, costMicrousd: 12 });
+});
+
 test('gives back null when there is no model at all', async () => {
   const none = aiWith(null, h.sql, h.config);
-  expect(none.ready).toBe(false);
+  expect(none.ready('calm')).toBe(false);
   expect(await none.run(job())).toBeNull();
   expect(await usage()).toBeUndefined();
 });
@@ -78,7 +111,7 @@ test('leaves a failing model alone for a while, then tries it again', async () =
     throw new Error('down');
   };
   for (let i = 0; i < 4; i++) await ai.run(job());
-  expect(ai.ready).toBe(false);
+  expect(ai.ready('calm')).toBe(false);
   expect(await ai.run(job())).toBeNull();
   expect(model.requests).toHaveLength(4);
 
@@ -95,7 +128,7 @@ test('one good reply forgives earlier failures', async () => {
     };
     await ai.run(job());
   }
-  expect(ai.ready).toBe(true);
+  expect(ai.ready('calm')).toBe(true);
 });
 
 test('as the budget runs out, commentary stops first and moderation last', async () => {
@@ -180,13 +213,13 @@ test('when told to slow down, it stops for as long as it was asked to, and pays 
     throw new ModelError('busy', 'Too many requests', { retryAfterMs: 90_000 });
   };
   expect(await ai.run(job())).toBeNull();
-  expect(ai.ready).toBe(false);
+  expect(ai.ready('calm')).toBe(false);
   expect(await usage()).toMatchObject({ calls: 1, failures: 1, costMicrousd: 0 });
 
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 89_000 });
-  expect(ai.ready).toBe(false);
+  expect(ai.ready('calm')).toBe(false);
   vi.setSystemTime(Date.now() + 2_000);
-  expect(ai.ready).toBe(true);
+  expect(ai.ready('calm')).toBe(true);
 });
 
 test('a refusal gives the answer the feature chose, and never switches the model off', async () => {
@@ -197,6 +230,6 @@ test('a refusal gives the answer the feature chose, and never switches the model
     expect(await ai.run({ ...job(), ifRefused: { word: 'rude' } })).toEqual({ word: 'rude' });
   }
   expect(await ai.run(job())).toBeNull();
-  expect(ai.ready).toBe(true);
+  expect(ai.ready('calm')).toBe(true);
   expect(await usage()).toMatchObject({ inputTokens: 210, outputTokens: 0 });
 });

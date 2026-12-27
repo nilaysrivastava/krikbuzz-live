@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import type { Standing } from '../ai/backup.ts';
 import type { Bus } from '../live/bus.ts';
 
 const EVERY_MS = 2_000;
@@ -17,6 +18,8 @@ export interface ServerReport {
   startedAt: string;
   /** The longest anything waited its turn in this process lately, in milliseconds. */
   busyMs: number;
+  /** The language models it can ask, in order. */
+  models: Standing[];
 }
 
 /**
@@ -29,14 +32,21 @@ export class Fleet {
   private readonly timer: NodeJS.Timeout;
   private readonly delay = monitorEventLoopDelay({ resolution: 20 });
 
-  constructor(options: { bus: Bus; name: string; release: string; fans: () => number }) {
-    const { bus, name, release, fans } = options;
+  constructor(options: {
+    bus: Bus;
+    name: string;
+    release: string;
+    fans: () => number;
+    models?: () => Standing[];
+  }) {
+    const { bus, name, release, fans, models = () => [] } = options;
     const id = randomUUID();
     const startedAt = new Date().toISOString();
     bus.onMessage((message) => {
       if (!message.startsWith(PREFIX)) return;
       const { type: _, ...report } = JSON.parse(message);
-      this.known.set(report.id, { report, at: Date.now() });
+      // During a release, the copy from before may not mention its models.
+      this.known.set(report.id, { report: { models: [], ...report }, at: Date.now() });
     });
     this.delay.enable();
     const announce = () => {
@@ -50,6 +60,7 @@ export class Fleet {
         fans: fans(),
         startedAt,
         busyMs,
+        models: models(),
       };
       bus.publish(JSON.stringify({ type: 'server', ...report }));
     };

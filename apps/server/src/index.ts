@@ -1,7 +1,7 @@
 import { hostname } from 'node:os';
 import { Ai, callsPerMinute } from './ai/ai.ts';
-import { withBackup } from './ai/backup.ts';
-import { gemini } from './ai/gemini.ts';
+import { Backups } from './ai/backup.ts';
+import { modelsFrom } from './ai/providers.ts';
 import { sendAlerts } from './alerts/live.ts';
 import { createPush } from './alerts/push.ts';
 import { buildApp } from './app.ts';
@@ -33,10 +33,8 @@ const matchSql = connect(config.DATABASE_URL, { max: 4 });
 const bus = config.REDIS_URL ? new RedisBus(config.REDIS_URL, log) : new LocalBus();
 const push = createPush(config.SIM_SECRET, log);
 const redis = config.REDIS_URL ? connectRedis(config.REDIS_URL, log, 'model') : null;
-const key = config.GEMINI_API_KEY;
-const model = key
-  ? withBackup(gemini(key, 'gemini-3.5-flash-lite'), gemini(key, 'gemini-3.1-flash-lite'))
-  : null;
+const [first, ...others] = modelsFrom(config);
+const model = first ? new Backups([first, ...others], log) : null;
 const ai = new Ai({
   model,
   sql,
@@ -61,6 +59,7 @@ const fleet = new Fleet({
   name: config.NODE_ENV === 'production' ? hostname() : 'app',
   release: config.RELEASE,
   fans: () => hub.clientCount,
+  models: () => model?.standings() ?? [],
 });
 const app = await buildApp({ config, sql, bus, log, push, ai, crowd, fleet, downloads });
 

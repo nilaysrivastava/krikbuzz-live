@@ -126,7 +126,7 @@ export class CommentaryWriter {
   }
 
   add(ball: BallRow): void {
-    if (!this.ai.ready || !this.crowd.isHere(ball.matchId)) return;
+    if (!this.ai.ready('calm') || !this.crowd.isHere(ball.matchId)) return;
     this.waiting.push(ball);
     this.waiting = this.waiting.slice(-MAX_WAITING);
     this.working ??= this.work().finally(() => {

@@ -6,6 +6,8 @@ export interface Model {
   readonly name: string;
   /** US dollars per million tokens. */
   readonly price: { input: number; output: number };
+  /** For a spare with few calls: it is only asked when a fan is waiting for the reply. */
+  readonly onlyIfUrgent?: boolean;
   /** Must stop when the signal aborts, and throw if anything goes wrong. */
   generate(request: ModelRequest): Promise<ModelReply>;
 }
@@ -28,6 +30,20 @@ export interface ModelReply {
   output: unknown;
   inputTokens: number;
   outputTokens: number;
+  /** Who wrote it, when several models work as one. */
+  by?: Pick<Model, 'name' | 'price'>;
+}
+
+/** The day's allowance does not come back in a few seconds, whatever wait a provider suggests. */
+export const TODAY_IS_USED_UP_MS = 10 * 60_000;
+
+/** Undefined if it is not JSON, which then fails the caller's own check. */
+export function parseOrNothing(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

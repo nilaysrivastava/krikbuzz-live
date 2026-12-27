@@ -43,7 +43,7 @@ export async function routeByAi(
   const key = question.toLowerCase();
   const known = remembered.get(key);
   if (known !== undefined) return known;
-  if (!ai.ready || !(await mayAskModel())) return null;
+  if (!ai.ready('urgent') || !(await mayAskModel())) return null;
 
   const sorted = await ai.run({
     feature: 'ask',

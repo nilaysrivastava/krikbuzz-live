@@ -45,6 +45,29 @@ test('any copy can answer for all of them, and one that stops drops off the list
   await app.close();
 }, 15_000);
 
+test('each copy tells how its models are doing, and one from before the change is no problem', async () => {
+  const models = [
+    { name: 'Google one', onlyIfUrgent: false, resting: true, answered: 3 },
+    { name: 'Groq two', onlyIfUrgent: true, resting: false, answered: 1 },
+  ];
+  const fleet = new Fleet({
+    bus: h.bus,
+    name: 'app-new',
+    release: 'abc123',
+    fans: () => 0,
+    models: () => models,
+  });
+  h.bus.publish(JSON.stringify({ type: 'server', id: 'x', name: 'app-old', startedAt: '2026' }));
+  const app = await buildApp(h.config, h.sql, { bus: h.bus, fleet });
+  await vi.waitFor(async () => {
+    const { servers } = await ask(app);
+    const modelsOf = (name: string) => servers.find((server: Json) => server.name === name)?.models;
+    expect(modelsOf('app-new')).toEqual(models);
+    expect(modelsOf('app-old')).toEqual([]);
+  });
+  await app.close();
+});
+
 test('counts balls, and shows what the checks refused and what fans saw instead', async () => {
   await h.bowl(12);
   const [last] = await h.sql<{ seq: number }[]>`select max(seq) as seq from balls`;

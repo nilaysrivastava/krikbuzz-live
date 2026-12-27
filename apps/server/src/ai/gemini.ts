@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { type Model, ModelError, type ModelReply, type ModelRequest } from './model.ts';
+import {
+  type Model,
+  ModelError,
+  type ModelReply,
+  type ModelRequest,
+  parseOrNothing,
+  TODAY_IS_USED_UP_MS,
+} from './model.ts';
 
 /** Google's small, quick models. Made for many short requests, and on the free tier. */
 const PRICES = {
@@ -60,10 +67,10 @@ const failure = z.object({
   }),
 });
 
-/** Everything that is particular to Google. No other file knows which model we use. */
+/** Everything that is particular to Google. */
 export function gemini(apiKey: string, name: keyof typeof PRICES, address = GOOGLE): Model {
   return {
-    name,
+    name: `Google ${name}`,
     price: PRICES[name],
 
     async generate(request: ModelRequest): Promise<ModelReply> {
@@ -100,18 +107,9 @@ export function gemini(apiKey: string, name: keyof typeof PRICES, address = GOOG
         .filter(({ thought }) => !thought)
         .map((part) => part.text)
         .join('');
-      return { output: ending === 'STOP' ? parse(text) : undefined, ...used };
+      return { output: ending === 'STOP' ? parseOrNothing(text) : undefined, ...used };
     },
   };
-}
-
-/** Undefined if it is not JSON, which then fails the caller's own check. */
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 async function whyNot(response: Response, apiKey: string): Promise<ModelError> {
@@ -128,8 +126,7 @@ async function whyNot(response: Response, apiKey: string): Promise<ModelError> {
   const which = limits.map(({ quotaId, quotaValue }) => `${quotaId} is ${quotaValue}`).join(', ');
   const delays = details.map(({ retryDelay = '' }) => Number.parseFloat(retryDelay) * 1000);
   const waitMs = Math.max(0, ...delays.filter(Number.isFinite));
-  // The day's allowance does not come back in a few seconds, whatever the suggested delay.
   return new ModelError('busy', which ? `Google's limit ${which}` : text, {
-    retryAfterMs: forToday ? 10 * 60_000 : waitMs,
+    retryAfterMs: forToday ? TODAY_IS_USED_UP_MS : waitMs,
   });
 }

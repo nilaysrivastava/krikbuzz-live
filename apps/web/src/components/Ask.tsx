@@ -37,7 +37,8 @@ export function Ask() {
       <div>
         <h2 className="text-lg font-extrabold">Ask the match</h2>
         <p className="text-mute">
-          Every answer comes from the scorecard. Google’s AI may help read your question.
+          Every answer comes from the scorecard. AI from Google, Cloudflare or Groq may help read
+          your question.
         </p>
       </div>
       <div

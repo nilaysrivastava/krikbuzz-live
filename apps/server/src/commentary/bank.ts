@@ -1,5 +1,5 @@
 /**
- * Lines of commentary written by an AI ahead of time (Claude, on 25 December), several hundred of
+ * Lines of commentary written by an AI ahead of time, several hundred of
  * them, so that every ball has one the moment it is bowled.
  *
  * None of them holds a fact. Names, places and numbers are gaps such as {batter}, which code fills

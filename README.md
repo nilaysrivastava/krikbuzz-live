@@ -32,7 +32,7 @@ Then open `http://localhost:3000`. To work on the page itself, also run `npm run
 | Admin | `admin@krikbuzz.test` | `admin-demo-2026` |
 | Fan   | `fan@krikbuzz.test`   | `fan-demo-2026`   |
 
-The admin login is public so that judges can use it. Open the menu under the admin's name to make the next ball a six, a four or a wicket. It cannot stop the demo. The admin can also start the second match: tap **Krikbuzz Live** at the top to see all matches.
+The admin login is public and opens every feature. It is on the login page too, one tap away. Open the menu under the admin's name to make the next ball a six, a four or a wicket. It cannot stop the demo. The admin can also start the second match: tap **Krikbuzz Live** at the top to see all matches.
 
 Both logins are shared, so their passwords cannot be changed and the accounts cannot be deleted. Sign up to try that.
 
@@ -78,7 +78,7 @@ Beyond the brief:
 
 Every AI feature has two layers: a version that always works without waiting for anything, and a language model that improves on it. The model is Google's Gemini 3.5 Flash-Lite, with 3.1 Flash-Lite as its backup and spares from two other companies, Groq and Cloudflare.
 
-- **Every ball has a line written by an AI.** It goes out at once with one from a bank of over 300, which Claude wrote ahead of time. Code picks a line that fits the ball and fills in the facts. In the API, `commentaryBy` is `ai-bank`.
+- **Every ball has a line written by an AI.** It goes out at once with one from a bank of over 300, written ahead of time. Code picks a line that fits the ball and fills in the facts. In the API, `commentaryBy` is `ai-bank`.
 - While someone is watching, the model also writes a line for that very ball, which replaces the first a few seconds later. The page marks it with a spark, and `commentaryBy` is `ai`.
 - The live site uses Gemini's free tier, so live lines are spread over the day. Calls that nobody needed are saved up. With plenty saved, every ball gets a live line. With few left, they are kept for wickets and sixes. The bottom of the behind-the-scenes page (`/#behind`) shows how many are saved.
 - If Google is down, slow or out of free calls, the spares take over by themselves. Groq answers in under half a second and is kept for questions and chat. Cloudflare writes the commentary and the highlights. The behind-the-scenes page shows which model is working.

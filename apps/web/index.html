@@ -21,6 +21,9 @@
     <!-- The two fonts on the first screen, fetched early so that the score does not change shape. -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="../../node_modules/@fontsource-variable/sofia-sans/files/sofia-sans-latin-wght-normal.woff2" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="../../node_modules/@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2" />
+    <!-- The match so far, asked for now so that it is here when the scripts are. See lib/so-far.ts. -->
+    <link rel="preload" as="fetch" crossorigin href="/api/matches/demo" />
+    <link rel="preload" as="fetch" crossorigin href="/api/matches/demo/balls?since=0" />
   </head>
   <body>
     <div id="root">

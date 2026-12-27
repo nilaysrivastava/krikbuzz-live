@@ -8,7 +8,8 @@ import { shotTiming } from '../ground/timing.ts';
 import { api, messageOf } from './api.ts';
 import { type ConnectionStatus, LiveConnection } from './connection.ts';
 import { addBall, type Ball, type MatchView } from './match.ts';
-import { readSavedMatch, saveMatch } from './saved.ts';
+import { readSavedMatch, rebuild, saveMatch } from './saved.ts';
+import { matchSoFar } from './so-far.ts';
 import { MATCH_ID, MATCH_PATH } from './which.ts';
 
 /** How long to wait for the server before showing the match saved on this device. */
@@ -62,13 +63,20 @@ export const useLive = create<LiveStore>()((set, get) => ({
   load: async () => {
     set({ error: null });
     const saved = get().view ? null : readSavedMatch();
+    const soFar = get().view ? null : matchSoFar();
     const slow = setTimeout(async () => startFrom(await saved), PATIENCE_MS);
     try {
       const { match } = await api<{ match: MatchInfo }>('GET', MATCH_PATH);
       set({ info: match });
-      // A saved match that is still being played saves downloading its earlier balls again.
+      // A saved match that is still being played is quickest. Otherwise take all of it in one answer,
+      // which is an eighth of what the live connection would send for the same balls.
       const view = await saved;
       if (view?.run === match.run) startFrom(view);
+      else {
+        const balls = await soFar;
+        // The scorecard is worked out again from the balls, which also checks them.
+        if (balls) startFrom(rebuild({ oversPerInnings: match.oversPerInnings, balls }));
+      }
       connection.start();
     } catch (error) {
       startFrom(await saved);

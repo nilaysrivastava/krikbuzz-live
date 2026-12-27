@@ -71,6 +71,8 @@ Redis pub/sub can lose messages, so it is never trusted to be complete. Each cop
 
 Doing it the other way, going live first, can deliver balls out of order. Leaving a pause between the steps can lose one. A test places a ball at every possible moment of joining to prove neither happens.
 
+Anyone can test this. "Pull the plug" in Behind the scenes closes the page's own WebSocket for ten seconds and blocks every way back (`cut` in `connection.ts`). It then counts what the replay brings: how many balls were missed, how many came, whether any came twice or out of order. At the end it asks the ordinary API for the same balls and compares the two lists, so the feed is not its own judge.
+
 ### One leader, chosen by Postgres
 
 Only one copy bowls. It holds a Postgres advisory lock, which belongs to its database connection. If that copy dies, the connection closes, Postgres frees the lock, and the other copy takes over within 250 ms. There is no timeout to tune. Even if two copies bowled at once, the row lock would still keep the balls correct.
@@ -132,6 +134,8 @@ After every ball, the server plays out the rest of the match 1,000 times and cou
 The real simulator tracks every player's figures, which is too slow to run 1,000 times. `forecast.ts` is a stripped-down copy that uses the same odds and takes about 20 ms. Two copies of the same rules can drift apart, so tests compare their results.
 
 We checked it against 406 full matches, asking every four overs. When it said about 25%, that side won 24% of the time. At 74% it was 74%, and at 85% it was 84%. The largest difference in any group was 4 points.
+
+**What if?** uses the same function in the browser. The page rebuilds the match up to the ball before, applies the changed ball with the same engine, and plays out the rest 1,000 times. The seed is the ball's number, as on the server, so a ball left unchanged gives exactly the figure the server sent. A test compares them. It costs the server nothing.
 
 ### Ask the match looks things up, it does not generate answers
 
@@ -328,6 +332,7 @@ Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the media
 - **Live feed:** lost messages, no Redis at all, a fan who stops reading, and a ball placed at every moment of joining. The code was also broken in seven ways to confirm that a test fails each time.
 - **Predictions and chat:** ten identical predictions at once, a prediction racing the first ball of its over, scoring twice, scoring after a crash, and twenty messages in the same instant.
 - **Page:** two whole matches are followed ball by ball and must agree with the server, including the exact ball that closes each over.
+- **Pulling the plug:** with a pretend network, the cut has to hold whatever the browser reports in the meantime, and the page has to ask for exactly the balls after its last one. Eight planted bugs in this and in What if? each made a test fail.
 - **Bot:** someone who has watched every ball and someone who has just arrived must meet the same bot. Over 12 matches it has to vary its picks and still score more than always guessing high or low.
 - **Hindi:** every ball of eight matches gets a line with no English and no empty gap left in it.
 - **Match story:** over six matches, the overs add up to the score, every run off the bat is on somebody's shot map, and the turning points are the balls with the biggest swings.

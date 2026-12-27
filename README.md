@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-**Live: <https://13-236-151-30.sslip.io>**
+**Live: <https://13-236-151-30.sslip.io>** ([take the one-minute tour](https://13-236-151-30.sslip.io/#tour))
 
 A live cricket match centre. A simulated match with id `demo` is always being played, with a new ball every 2.5 seconds. Watch each shot land on a floodlit ground, predict the runs in the next over, and talk to other fans.
 
@@ -61,6 +61,9 @@ Beyond the brief:
 
 | Feature           | What it does                                                                                                                  |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Tour              | A walk past the best parts in seven stops, with things to try. Open `/#tour`                                                  |
+| Pull the plug     | Cut your own live connection for ten seconds and see every missed ball come back. In Behind the scenes                        |
+| What if?          | Tap any ball, change it, and see how the win chance would have moved                                                          |
 | Win chance        | After every ball, plays out the rest of the match 1,000 times and shows how often each side wins                              |
 | Match story       | How the match swung, the balls that turned it, a run race, runs per over, and a shot map for each batter                      |
 | Catch me up       | Plays the key moments of the match again on the ground, in under a minute. Tap any ball in the feed to replay it              |
@@ -202,5 +205,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Wrote the share card, account settings, chat reports and the page for a second match                |
 | 26 Dec       | Wrote the daily pacing of AI calls, and tested clearer prompts on the real model                    |
 | 27 Dec       | Compared free AI services, then wrote and tested the spare models from Groq and Cloudflare          |
+| 27 Dec       | Wrote the connection test, What if? and the tour, and tested them in a browser                      |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

@@ -1,25 +1,12 @@
 import { Switch } from 'radix-ui';
 import { useId } from 'react';
-import { type Language, useListen } from '@/lib/listen';
+import { useListen } from '@/lib/listen';
 import { canSpeak, startRadio, stopRadio } from '@/lib/radio';
-import { cn } from '@/lib/utils';
 import { Sheet } from '@/ui/sheet';
-
-const LANGUAGES: [Language, string][] = [
-  ['en', 'English'],
-  ['hi', 'हिन्दी'],
-];
+import { LanguageSwitch } from './LanguageSwitch';
 
 export function ListenSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { crowd, radio, language, set } = useListen();
-  async function choose(next: Language): Promise<void> {
-    set({ language: next });
-    // Say something in the new language straight away, or stop if this device cannot.
-    if (radio) {
-      stopRadio();
-      await startRadio();
-    }
-  }
+  const { crowd, radio, set } = useListen();
   return (
     <Sheet
       open={open}
@@ -43,31 +30,8 @@ export function ListenSheet({ open, onClose }: { open: boolean; onClose: () => v
           />
         )}
         <div className="flex items-center justify-between gap-4 py-3">
-          <p id="language-label" className="font-semibold">
-            Commentary in
-          </p>
-          {/* biome-ignore lint/a11y/useSemanticElements: buttons that act at once, not a form fieldset */}
-          <div
-            role="group"
-            aria-labelledby="language-label"
-            className="flex rounded-xl bg-deep p-1"
-          >
-            {LANGUAGES.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                lang={id}
-                aria-pressed={language === id}
-                onClick={() => void choose(id)}
-                className={cn(
-                  'min-h-10 rounded-lg px-4 font-semibold transition-colors',
-                  language === id ? 'bg-lamp text-on-light' : 'text-mute',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <p className="font-semibold">Commentary in</p>
+          <LanguageSwitch />
         </div>
       </div>
     </Sheet>

@@ -19,6 +19,7 @@ import { CheerBar } from './components/Cheers';
 import { Crease } from './components/Crease';
 import { Feed } from './components/Feed';
 import { Header } from './components/Header';
+import { LanguageSwitch } from './components/LanguageSwitch';
 import { Leaderboard } from './components/Leaderboard';
 import { LoginDialog } from './components/LoginDialog';
 import { NotStarted } from './components/NotStarted';
@@ -92,12 +93,19 @@ export function App() {
           />
         )}
         {view && (
-          <CheerBar
+          <div
+            data-part="cheer"
             className={cn(
-              'px-4 pt-3 lg:col-span-3 lg:justify-center lg:gap-4 lg:px-8',
+              'grid gap-3 px-4 py-3 lg:col-span-3 lg:flex lg:items-center lg:justify-center lg:gap-6 lg:px-8 lg:pb-0',
               tab !== 'live' && 'max-lg:hidden',
             )}
-          />
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-semibold">Commentary in</p>
+              <LanguageSwitch />
+            </div>
+            <CheerBar className="lg:gap-4" />
+          </div>
         )}
         {/* With nothing to show, the message above stands alone. */}
         {waiting && <NotStarted title={info.title} overs={info.oversPerInnings} />}

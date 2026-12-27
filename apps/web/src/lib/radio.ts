@@ -98,6 +98,17 @@ export function stopRadio(): void {
   hushRadio();
 }
 
+/** Changes the commentary everywhere. The radio says something in the new language straight away. */
+export async function chooseLanguage(language: Language): Promise<void> {
+  const { radio, language: before, set } = useListen.getState();
+  if (language === before) return;
+  set({ language });
+  if (!radio) return;
+  // Starting again checks whether this device has a voice for it.
+  stopRadio();
+  await startRadio();
+}
+
 useLive.subscribe((now, before) => {
   const { radio, language } = useListen.getState();
   if (!radio || !now.view || now.view === before.view || useReel.getState().balls) return;

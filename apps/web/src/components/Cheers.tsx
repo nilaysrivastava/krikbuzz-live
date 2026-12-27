@@ -44,7 +44,7 @@ export function CheerBar({ className }: { className?: string }) {
   const on = useListen(({ crowd, radio }) => crowd || radio);
   const [open, setOpen] = useState(false);
   return (
-    <div data-part="cheer" className={cn('flex items-center gap-1.5', className)}>
+    <div className={cn('flex items-center gap-1.5', className)}>
       <button
         type="button"
         onClick={() => setOpen(true)}

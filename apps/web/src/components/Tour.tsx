@@ -43,7 +43,7 @@ const STOPS: Stop[] = [
   },
   {
     title: 'Hear it, in English or Hindi',
-    text: 'Tap Listen for crowd noise and radio commentary. Tap a face, and every fan sees it float over the ground.',
+    text: 'Switch every line to Hindi with one tap. Listen adds crowd noise and radio commentary. Tap a face, and every fan sees it.',
     tab: 'live',
     part: '[data-part="cheer"]',
   },

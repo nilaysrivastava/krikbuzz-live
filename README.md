@@ -69,16 +69,17 @@ Beyond the brief:
 | Radio             | Reads the commentary aloud in English or Hindi. The feed can be read in Hindi too                                             |
 | Beat the Bot      | A bot predicts every over from the same balls. Your points against its, and your streak                                       |
 | Share card        | Turns any ball, or your lead over the Bot, into a picture to send                                                             |
-| Behind the scenes | Both servers, each ball's journey and delay, and the lines our checks stopped the AI from saying. Open `/#behind`             |
+| Behind the scenes | Both servers, each ball's journey and delay, which AI is working, and the lines our checks refused. Open `/#behind`           |
 
 ### How the AI features behave
 
-Every AI feature has two layers: a version that always works without waiting for anything, and a language model, Google's Gemini 3.5 Flash-Lite with 3.1 Flash-Lite as a backup, that improves on it.
+Every AI feature has two layers: a version that always works without waiting for anything, and a language model that improves on it. The model is Google's Gemini 3.5 Flash-Lite, with 3.1 Flash-Lite as its backup and spares from two other companies, Groq and Cloudflare.
 
 - **Every ball has a line written by an AI.** It goes out at once with one from a bank of over 300, which Claude wrote ahead of time. Code picks a line that fits the ball and fills in the facts. In the API, `commentaryBy` is `ai-bank`.
-- While someone is watching, Gemini also writes a line for that very ball, which replaces the first a few seconds later. The page marks it with a spark, and `commentaryBy` is `ai`.
+- While someone is watching, the model also writes a line for that very ball, which replaces the first a few seconds later. The page marks it with a spark, and `commentaryBy` is `ai`.
 - The live site uses Gemini's free tier, so live lines are spread over the day. Calls that nobody needed are saved up. With plenty saved, every ball gets a live line. With few left, they are kept for wickets and sixes. The bottom of the behind-the-scenes page (`/#behind`) shows how many are saved.
-- To run it with your own key, set `GEMINI_API_KEY`. Without one, everything still works.
+- If Google is down, slow or out of free calls, the spares take over by themselves. Groq answers in under half a second and is kept for questions and chat. Cloudflare writes the commentary and the highlights. The behind-the-scenes page shows which model is working.
+- To run it with your own keys, set `GEMINI_API_KEY`, `GROQ_API_KEY`, or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID`. Any of them is enough. Without one, everything still works.
 
 ## API
 
@@ -200,5 +201,6 @@ This project is built with Claude Code (Claude Opus 5.6). Claude also proposed m
 | 25 Dec       | Wrote reactions, crowd sound, radio, the Hindi lines, the bot and the behind-the-scenes page        |
 | 25 Dec       | Wrote the share card, account settings, chat reports and the page for a second match                |
 | 26 Dec       | Wrote the daily pacing of AI calls, and tested clearer prompts on the real model                    |
+| 27 Dec       | Compared free AI services, then wrote and tested the spare models from Groq and Cloudflare          |
 
 Commits written with AI help carry a `Co-Authored-By: Claude` line.

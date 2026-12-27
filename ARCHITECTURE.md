@@ -152,15 +152,27 @@ We chose this over giving the model the scorecard and asking it to answer. That 
 - A chat message waits up to 2.5 seconds for a verdict, which usually takes one or two. If abuse is found later than that, the message is taken down.
 - Only a fan's first two messages in ten seconds wait that long. The others wait one second. Otherwise six slow messages in a row would outlast the ten seconds of the rate limit and never reach it.
 - The rules' "no" is final. The model can block more messages, never allow more.
-- There are two models. The second is asked when the first fails or is slow: after 0.9 seconds if a fan is waiting, and after 3 if not. The first good answer wins.
-- After four failures in a row, the model is left alone for 30 seconds. If the provider says we ask too often, we wait as long as it says.
+- There are five models from three companies, asked in order. The next is asked when one fails or is slow: after 0.9 seconds if a fan is waiting, and after 3 if not. The first good answer wins.
+- A model that fails or is late three times in a row is skipped for a minute. If a provider says we ask too often, we skip its model for as long as it says. If no model is left, that kind of work rests for at least 30 seconds and uses its version written in code. Background work and fans who are waiting are counted apart, so commentary without a model does not switch off questions.
 - If the provider refuses to read a chat message because of what it says, that counts as abuse. A refusal is not a failure, so nobody can switch the model off by sending vile messages.
 
-### One file knows which model we use
+### No single company can take the AI away
 
-`ai/gemini.ts` talks to Google's Gemini 3.5 Flash-Lite, a small model made for many short requests, with 3.1 Flash-Lite as its backup. Google counts its limits for each model apart, 500 requests a day each on the free tier. When the first has none left, the backup does the work alone, and we look again every ten minutes. Everything else uses the `Model` interface, so another provider means one new file. It is a single web request, so we did not add Google's package.
+`ai/providers.ts` lists the models in the order we ask them, and `ai/backup.ts` makes them look like one. The features only know the `Model` interface, which has one function.
 
-Fans' words are sent as data, apart from our instructions. No name, email or id goes with them, because on the free tier Google may read what we send and learn from it. The page tells fans that Google's AI may see what they write.
+| Company    | Models                        | Free in a day                        | Used for                                                 |
+| ---------- | ----------------------------- | ------------------------------------ | -------------------------------------------------------- |
+| Google     | Gemini 3.5 and 3.1 Flash-Lite | 500 calls to each                    | Everything                                               |
+| Groq       | GPT-OSS 120B and 20B          | 100 calls to each                    | Only when a fan is waiting                               |
+| Cloudflare | Gemma 4 26B                   | 10,000 units, about 900 of our calls | Commentary and highlights, and last in line for the rest |
+
+The two spares are good at different things, which we measured with our own prompts and checks on real balls. Groq answers in 0.2 to 0.4 seconds, but its free calls are few and a third of its commentary failed our checks. So its calls are kept for questions and chat. Nine in ten of Cloudflare's lines passed, but it needs about three seconds, which nobody notices in commentary.
+
+Several others did not qualify on 27 Dec 2026. Mistral's free plan no longer includes API calls, Cerebras offers a trial of 30 days, and OpenRouter and SambaNova give 50 and 20 calls a day.
+
+Google has its own way of taking requests (`ai/gemini.ts`). Groq and Cloudflare copied OpenAI's, so they share one file (`ai/chat-completions.ts`). Each is a single web request, so we added no packages.
+
+Fans' words are sent as data, apart from our instructions. No name, email or id goes with them, because on the free tier Google may read what we send and learn from it. Cloudflare says it neither keeps it nor learns from it, and Groq does not keep it unless it is looking into a fault or abuse. The page names all three companies to fans.
 
 ### Spending has a ceiling
 
@@ -183,7 +195,7 @@ Now background work earns its calls (`ai/allowance.ts`). Commentary's share is 6
 - **Less than that:** only wickets and sixes, about one ball in ten. The newest other balls go along in the same call, up to four in all. One that gets no answer is tried once more.
 - **Nothing saved:** the bank alone, until the next call is earned a few minutes later.
 
-Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does.
+Neither may touch the last tenth of the day's calls, which is for questions and chat. What was earned is worked out from the time of day and the calls already counted in `ai_usage`, so nothing extra is stored and both copies agree. The day starts at midnight in California, when Google's does. The spares are not part of these 800 calls. They are there for the day Google lets us down.
 
 We considered a fixed number of calls an hour. That is simpler, but it throws away what a quiet hour did not use, and most fans arrive after a quiet hour.
 
@@ -321,7 +333,7 @@ Measured with 50 fans from GitHub's network: balls arrive in 143 ms at the media
 - **Match story:** over six matches, the overs add up to the score, every run off the bat is on somebody's shot map, and the turning points are the balls with the biggest swings.
 - **Offline and alerts:** the service worker file runs against a pretend browser, including a release that arrives only in part. Alerts are tested with addresses that try to misuse the server. Seven planted bugs each made a test fail.
 - **Ask the match:** over 100 ways of asking about the 33 topics, and over 60 questions that must be refused. Answers are compared with a separate count from the public feed at five points in a match.
-- **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. The connection to Google is tested over real HTTP against a stand-in server that answers the way its documentation says. 41 planted bugs each made a test fail.
+- **AI parts:** a stand-in model replies with wrong names, wrong numbers, the wrong shape, too late or not at all. The connections to Google, Groq and Cloudflare are tested over real HTTP against a stand-in server that answers the way their documentation says. 53 planted bugs each made a test fail. We also rehearsed an outage: the app ran with a Google key that does not work and the real spares.
 - **Attacks:** a copy of the server in production mode was attacked with floods, faked addresses, nonsense in every field, every route with every kind of login, and connections that never read. What that found is now covered by tests, and 16 planted bugs each made one fail.
 - **Drill:** every push starts the production setup and kills one copy of the app while 50 fans watch. All of them must get every ball, in order, within a second. The database is then restarted in the middle of a match, and neither copy may go down. It also checks that the page opens while one copy is missing its files.
 - **By hand:** a hard kill and restart, a clean shutdown, and a database outage.
